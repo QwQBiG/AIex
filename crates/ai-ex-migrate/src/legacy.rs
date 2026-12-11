@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use ai_ex_config::{AppConfig, ModelBackend};
-use ai_ex_domain::Emotion;
+use ai_ex_domain::{Emotion, SOFT_SPLIT_MAX_CHARS, SOFT_SPLIT_MIN_CHARS};
 use serde::Deserialize;
 use serde_json::value::RawValue;
 
@@ -93,18 +93,46 @@ fn legacy_vts_port() -> u16 {
     8001
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(default)]
 struct LegacyPerformance {
     max_queue_size: Option<u64>,
+    enable_streaming: bool,
+    enable_sentence_chunking: bool,
 }
 
-#[derive(Debug, Default, Deserialize)]
+impl Default for LegacyPerformance {
+    fn default() -> Self {
+        Self {
+            max_queue_size: None,
+            enable_streaming: true,
+            enable_sentence_chunking: true,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
 #[serde(default)]
 struct LegacyUx {
     remove_emoji: Option<bool>,
     remove_markdown: Option<bool>,
     remove_parenthetical: Option<bool>,
+    aggressive_split: bool,
+    aggressive_min_length: i64,
+}
+
+impl Default for LegacyUx {
+    fn default() -> Self {
+        Self {
+            remove_emoji: None,
+            remove_markdown: None,
+            remove_parenthetical: None,
+            // The new splitter differs on ASCII commas and parentheses. Require
+            // an explicit old preference instead of inferring one from absence.
+            aggressive_split: false,
+            aggressive_min_length: 10,
+        }
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -206,13 +234,23 @@ pub fn unmapped_fields(value: &serde_json::Value) -> Vec<String> {
     collect(
         &value["performance"],
         "performance.",
-        &["max_queue_size"],
+        &[
+            "max_queue_size",
+            "enable_streaming",
+            "enable_sentence_chunking",
+        ],
         &mut fields,
     );
     collect(
         &value["ux"],
         "ux.",
-        &["remove_emoji", "remove_markdown", "remove_parenthetical"],
+        &[
+            "remove_emoji",
+            "remove_markdown",
+            "remove_parenthetical",
+            "aggressive_split",
+            "aggressive_min_length",
+        ],
         &mut fields,
     );
     let agent = &value["agent"];
@@ -365,6 +403,26 @@ impl LegacyConfig {
         if let Some(value) = self.ux.remove_parenthetical {
             config.audio.cleanup.remove_parenthetical = value;
         }
+        let streaming =
+            self.performance.enable_streaming && self.performance.enable_sentence_chunking;
+        if !streaming {
+            warnings.push(
+                "legacy streaming or sentence chunking was disabled; only soft splitting is disabled in the new configuration"
+                    .to_owned(),
+            );
+        }
+        if let Some(minimum) = usize::try_from(self.ux.aggressive_min_length)
+            .ok()
+            .filter(|n| (SOFT_SPLIT_MIN_CHARS..=SOFT_SPLIT_MAX_CHARS).contains(n))
+        {
+            config.conversation.soft_split_min_chars = minimum;
+            config.conversation.soft_split_enabled = streaming && self.ux.aggressive_split;
+        } else {
+            warnings.push(
+                "legacy ux.aggressive_min_length was outside supported bounds; soft splitting remains disabled"
+                    .to_owned(),
+            );
+        }
         assign_nonempty(&mut config.tts.base_url, self.sovits_url);
         assign_nonempty(&mut config.tts.text_lang, self.sovits_language);
         assign_nonempty(&mut config.tts.ref_audio_path, self.sovits_ref_audio_path);
@@ -429,6 +487,63 @@ fn assign_positive_usize(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_soft_split_requires_explicit_opt_in_and_both_streaming_switches() {
+        for (input, enabled, warned) in [
+            (r#"{}"#, false, false),
+            (r#"{"ux":null}"#, false, false),
+            (r#"{"ux":{"aggressive_split":false}}"#, false, false),
+            (r#"{"ux":{"aggressive_split":true}}"#, true, false),
+            (
+                r#"{"performance":{"enable_sentence_chunking":false},"ux":{"aggressive_split":true}}"#,
+                false,
+                true,
+            ),
+            (
+                r#"{"performance":{"enable_streaming":false},"ux":{"aggressive_split":true}}"#,
+                false,
+                true,
+            ),
+        ] {
+            let legacy: LegacyConfig = serde_json::from_str(input).unwrap();
+            let result = legacy.migrate();
+            assert_eq!(result.config.conversation.soft_split_enabled, enabled);
+            assert_eq!(result.config.conversation.soft_split_min_chars, 10);
+            assert_eq!(!result.warnings.is_empty(), warned);
+            assert!(unmapped_fields(&serde_json::from_str(input).unwrap()).is_empty());
+        }
+    }
+
+    #[test]
+    fn legacy_soft_split_only_accepts_supported_thresholds_and_never_echoes_invalid_values() {
+        for minimum in [-1, 0, 3, 4, 512, 513, 987654] {
+            let legacy: LegacyConfig = serde_json::from_value(serde_json::json!({
+                "ux":{"aggressive_split":true, "aggressive_min_length":minimum}
+            }))
+            .unwrap();
+            let result = legacy.migrate();
+            let policy = result.config.conversation;
+            if (4..=512).contains(&minimum) {
+                assert!(policy.soft_split_enabled);
+                assert_eq!(policy.soft_split_min_chars, minimum as usize);
+                assert!(result.warnings.is_empty());
+            } else {
+                assert!(!policy.soft_split_enabled);
+                assert_eq!(policy.soft_split_min_chars, 10);
+                assert_eq!(result.warnings.len(), 1);
+                assert!(result.warnings[0].contains("ux.aggressive_min_length"));
+                assert!(!result.warnings[0].contains(&minimum.to_string()));
+            }
+        }
+        for malformed in [
+            r#"{"ux":{"aggressive_split":"true"}}"#,
+            r#"{"ux":{"aggressive_min_length":null}}"#,
+            r#"{"performance":{"enable_streaming":"false"}}"#,
+        ] {
+            assert!(serde_json::from_str::<LegacyConfig>(malformed).is_err());
+        }
+    }
 
     #[test]
     fn legacy_speech_cleanup_migrates_in_flat_and_nested_configs() {

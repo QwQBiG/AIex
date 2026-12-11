@@ -1,3 +1,4 @@
+mod legacy_voice;
 mod models;
 mod speech_cleanup;
 #[cfg(test)]
@@ -21,6 +22,7 @@ use crate::worker::WorkerCommand;
 enum DropTarget {
     Package(String),
     ReferenceWav,
+    LegacyConfig,
 }
 
 struct StorageSpaceCheck {
@@ -54,6 +56,8 @@ pub struct NativePanel {
     voice_edit: Option<voices::VoiceEdit>,
     profile_id: String,
     pub(super) voice_name: String,
+    legacy_voice_config: String,
+    reference_needs_language: bool,
     pub(super) reference_path: String,
     pub(super) reference_text: String,
     pub(super) reference_english: bool,
@@ -99,6 +103,8 @@ impl Default for NativePanel {
             voice_edit: None,
             profile_id: String::new(),
             voice_name: "我的声音".into(),
+            legacy_voice_config: String::new(),
+            reference_needs_language: false,
             reference_path: String::new(),
             reference_text: String::new(),
             reference_english: false,
@@ -168,6 +174,7 @@ impl NativePanel {
                 .find(|package| package.id == *id)
                 .map_or_else(|| id.clone(), |package| package.name.clone()),
             DropTarget::ReferenceWav => "参考音频".to_owned(),
+            DropTarget::LegacyConfig => "旧版 TOML 配置".to_owned(),
         };
         ui.horizontal_wrapped(|ui| {
             ui.strong(format!("等待拖入：{name}"));
@@ -207,6 +214,10 @@ impl NativePanel {
             (DropTarget::ReferenceWav, Ok(path)) => {
                 self.reference_path = path;
                 self.status = "已填入参考音频路径，请核对后点击“导入并保存专属音色”。".into();
+            }
+            (DropTarget::LegacyConfig, Ok(path)) => {
+                self.legacy_voice_config = path;
+                self.status = "已填入旧配置路径，点击“读取声音草稿”后才会读取文件。".into();
             }
             (_, Err(message)) => self.status = message.into(),
         }

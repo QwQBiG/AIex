@@ -1,6 +1,6 @@
 # 维护工具索引
 
-当前原生模型验证与发行使用 Rust `cargo xtask`；便携外层打包、架构和令牌入口仍保留下面的 PowerShell 工具。旧 Python 脚本只供历史排查与迁移参考，不是新的本地模型运行依赖。全部工程工具退役/收口仍属于 1.0 门槛，不能以原生入口可用推断仓库已零 Python。系统职责见[架构说明](../docs/ARCHITECTURE.md)，旧文件条件见[遗留退役清单](../docs/LEGACY_RETIREMENT.md)。
+原生模型验证、架构检查、令牌生成与打包使用 Rust `cargo xtask`。PowerShell 提供开发、打包等入口。旧诊断脚本可在提交 `9ff6f1a` 的 `tools/` 下查阅。系统职责见[架构说明](../docs/ARCHITECTURE.md)，旧功能迁移范围见[退役清单](../docs/LEGACY_RETIREMENT.md)。
 
 ## 主线工具
 
@@ -8,13 +8,15 @@
 
 ### 构建空间与缓存
 
-日常使用 `./tools/dev.ps1 -Workspace core -Task check`，桌面将 `core` 换为 `desktop`；原生工作进程用 `native`。该入口固定复用根 `target` 和 `crates/ai-ex-desktop/target`，不创建日期化构建目录，构建前默认要求至少 10 GiB 可用空间。`-Plan` 只查看命令和目标，`-Offline` 使用已有依赖，`-Task verify` 顺序执行格式、测试及严格 Clippy。
+日常使用 `./tools/dev.ps1 -Workspace core -Task check`，桌面将 `core` 换为 `desktop`，原生工作进程用 `native`。入口固定复用根 `target` 和 `crates/ai-ex-desktop/target`。`-Plan` 只查看命令和目标，`-Offline` 使用已有依赖，`-Task verify` 顺序执行格式、测试及严格 Clippy。
+
+开发和打包默认只开一个编译作业，构建盘至少需要 30 GiB 可用空间。可用 `-Jobs` 和 `-MinimumFreeGiB` 单次调整。每个步骤启动前检查空间，`dev.ps1` 直接运行 `cargo.exe` 以及 Rust 工具执行 Cargo 时还会约每两秒复查。空间不足或查询失败时，PowerShell 停止本次 Cargo 进程树，Rust 工具停止直接启动的子进程并中止后续步骤。已启动的独立编译器仍可能继续写入。检查间隔内的写入、其他卷上的缓存和临时文件都可能消耗额外空间。直接调用 Cargo 只应用项目编译配置，不执行空间检查。
 
 频繁修改时用 `-Package ai-ex-core` 这类单包检查；`-Task test -Package ai-ex-service -TestFilter native_desktop` 只运行匹配测试。过滤器只允许用于 test，verify 保持完整验证。统一入口使用目标目录中的 `.development.lock` 持有进程锁，核心和原生互斥，桌面可以独立构建；任务结束或进程退出后锁释放，遗留空文件无需删除。裸 Cargo 仍使用 Cargo 自己的锁，不参与这个入口的互斥。
 
 `tools/dev_rust_prototype.ps1` 是 Rust 开发入口的试验路径，保留相同参数，先构建工具并运行临时副本；退出后移除该副本。根构建锁繁忙时，桌面任务会使用现有入口继续执行；首次使用需编译工具。自举阶段按项目盘符检查空间，不覆盖跨卷挂载的 target，且目前依赖默认构建目标的输出位置。因此正式入口仍是 `dev.ps1`。`-Plan` 继续使用现有只读计划。隔离回归由 `tools/test_dev_rust_prototype.ps1 -FakeToolCompiler <rustc 路径>` 执行，额外链接器选项可通过 `-FakeCompilerArguments` 提供。
 
-项目的 dev/test 使用 `debug=1`，保留行号及模块调试信息，减少类型和变量调试信息；需要完整调试时，仅为该次进程设置 `CARGO_PROFILE_DEV_DEBUG=2` 或 `CARGO_PROFILE_TEST_DEBUG=2`。日常 check/build 沿用增量编译，一次性 test/clippy/verify 及 release 默认设置 `CARGO_INCREMENTAL=0`；频繁修改测试时可显式加 `-KeepIncremental`。工具链、目标和编译参数保持一致，有利于复用已编译依赖；本入口不改全局环境、链接器或 release 优化/断言策略。配置含义见 [Cargo profiles](https://doc.rust-lang.org/cargo/reference/profiles.html#debug)。
+项目的 dev/test 使用 `debug=1`，保留行号及模块调试信息，减少类型和变量调试信息。需要完整调试时，仅为该次进程设置 `CARGO_PROFILE_DEV_DEBUG=2` 或 `CARGO_PROFILE_TEST_DEBUG=2`。默认关闭增量编译，频繁修改时可显式加 `-KeepIncremental`。日常 check/build 仍尊重调用者显式设置的 `CARGO_INCREMENTAL`。工具链、目标和编译参数保持一致，有利于复用已编译依赖。本入口不改全局环境、链接器或 release 优化和断言策略。配置含义见 [Cargo profiles](https://doc.rust-lang.org/cargo/reference/profiles.html#debug)。
 
 `./tools/manage_build_cache.ps1` 默认只查看五个已登记的增量缓存目录；停止所有 Cargo 构建后加 `-Apply` 才清理。工具先核对全部目录的仓库范围、忽略状态、链接、文件类型及锁，遇到源码、只读文件或活跃构建会拒绝；不清理模型、`deps`、成品、报告或临时验证源码。不要对混合存放这些内容的 `target` 直接执行整目录删除或无差别 `cargo clean`。首次清理后的编译会较慢，后续性能与空间应按实际使用权衡。
 
@@ -24,6 +26,7 @@
 | --- | --- |
 | `cargo xtask native-verify` | 固定模型文件的大小、SHA256 与路径验证；见[文件验证](../docs/NATIVE_WORKERS.md#文件校验) |
 | `cargo xtask native-probe` | 显式启动自有 worker、请求/取消/退出及文件音频检查；见[进程探针](../docs/NATIVE_WORKERS.md#stdio-探针)，不会打开音频设备 |
+| `cargo xtask native-timings <报告.json> ...` | 只读汇总同一组[探针报告的耗时](#汇总文件推理耗时)，不启动模型 |
 | `cargo xtask native-sources` | 明确输入的原生源码、registry 源包、项目 Git 源码与必要构建材料归档 |
 | `cargo xtask native-bundle` | 固定 worker、DLL、Ollama、许可和对应源码形成 Runtime ZIP 与独立 RuntimeManifest |
 | `cargo xtask native-catalog` | 用实际 Runtime ZIP/Manifest 和固定模型材料生成分发目录，不使用假摘要或浮动输入 |
@@ -33,12 +36,13 @@
 | `cargo xtask portable-inspect <便携包 ZIP>` | 只读检查历史版本目录结构和 ZIP 条目；完整运行验证仍使用下面的便携包验证器 |
 | `cargo xtask portable-build --project . --output <目录>` | 检查输出冲突，按两个工作区 release 构建并打包；支持 `--offline`、`--skip-build`、`--jobs` 和 `--minimum-free-gib` |
 | `cargo xtask portable-verify --archive <便携包 ZIP> --evidence-directory <现有目录>` | 在新证据目录中验证解压、摘要、无窗口启动、错误路径和离线回放 |
+| `cargo xtask zero-python-source --project .` | 单独检查 Git 跟踪路径、工作区内对应文件、Cargo 清单和锁文件、脚本与 Rust 中的显式启动命令 |
 | `cargo xtask zero-python --project . --distribution <已解压的便携包目录>` | 检查跟踪文件、Cargo 绑定、明确启动命令、分发文件与 PE 静态导入，列出剩余问题与检查限制 |
 | `cargo xtask zero-python-runtime --catalog <模型目录 JSON> --archive <运行组件 ZIP>` | 只读核对所给目录中的大小与摘要，并检查运行文件名、脚本及 PE 静态导入；嵌套归档不递归检查，会标为未完成 |
 
 原生发行工具的参数、JSON 输入及严格构建顺序统一见[原生发行工具](../xtask/NATIVE_DISTRIBUTION.md)。工具读取显式输入、拒绝覆盖已有输出，不扫描私人模型，不执行或递归展开对应源码归档。源码与最终派生目录有明确分层，避免 Runtime SHA 与源码包循环引用。
 
-零 Python 检查当前会因保留的旧文件而失败；它不分析运行时动态加载、嵌入解释器或远程服务，也不能保证识别所有改名程序和归档，不能替代未安装 Python 的干净 Windows 验收。
+`zero-python-source` 可在打包前独立执行。`passed_for_scope` 表示源码检查通过，未跟踪文件不在范围内。发布时还要用 `zero-python` 检查解压后的便携包，用 `zero-python-runtime` 检查原生运行包。静态检查无法覆盖动态加载、嵌入解释器、间接生成的命令或远端服务，仍须在未安装 Python 的 Windows 上验证构建与离线运行。
 
 运行组件检查只证明所给 ZIP 与所给目录匹配，不验证目录来源；发布前应先核实目录来自预定发行版本。该命令不检查上游源码归档、其他模型包、动态加载或远程服务，不能单独当作全部发行内容通过。源码归档以 `uninspected_source_archives` 列出，其他可识别的嵌套归档以 `uninspected_nested_archives` 列出，两者均返回非零状态；合法模型容器也会列出，需另行核验并处理许可。
 
@@ -101,21 +105,27 @@ pwsh -NoProfile -File tools/test_architecture.ps1
 
 [architecture/validation.ps1](architecture/validation.ps1) 保留为历史验证逻辑，当前架构检查与回归均使用 Rust 实现，不再调用该文件。
 
-## 历史 Python 工具
+## 诊断工具迁移
 
-下列用途来自脚本源码；此索引不承诺它们已在当前环境运行通过，也不为旧工具补充未实现的参数。
-
-| 脚本 | 历史用途与边界 |
+| 原用途 | 当前入口与边界 |
 | --- | --- |
-| [run_diagnostics.py](run_diagnostics.py) | 调用旧全双工引擎的诊断模块并输出报告。 |
-| [check_gpu_status.py](check_gpu_status.py) | 检查 NVIDIA、PyTorch 与 Ollama 状态，并输出固定的语音性能建议；不实际测量语音服务性能。 |
-| [validate_config.py](validate_config.py) | 检查旧 JSON 配置、外形热键与语音服务；不用于当前 Rust TOML 配置。 |
-| [measure_performance.py](measure_performance.py) | 调用旧模型与语音管线测量流式响应和播放延迟；可能请求模型与播放声音。 |
-| [system_optimizer.py](system_optimizer.py) | 写入旧音频配置、嵌入回退源码和固定状态报告；报告不代表实时检测结果，也不是 Rust 主线的优化入口。 |
-| [check_vts_params.py](check_vts_params.py) | 使用旧 VTS 客户端连接并认证，列出嘴部和声音相关参数。 |
-| [list_vts_hotkeys.py](list_vts_hotkeys.py) | 连接 VTube Studio，获取当前模型的热键信息。 |
+| 组件诊断 | 桌面“导出脱敏诊断”只导出已记录的状态，缺失表示未知。需要主动检查时用 `ai-ex-service --config <配置.toml> --check`，可能访问已配置的服务或设备 |
+| 旧配置校验 | 用 `ai-ex-migrate --input OLD.json --preview` 预览转换，再用 `ai-ex-service --config NEW.toml --validate-config` 离线检查已生成的新配置 |
+| VTS 热键、表情和输入参数 | 连接 VTube Studio 后，在桌面选择“发现 VTS 人物热键”“核对 VTS 表情映射”“嘴部参数”或“声音参数”。切换模型后重新查询 |
+| 对话与发声耗时 | “设置与诊断”中打开详细诊断，查看本轮首段文本与首次播放请求。实际听到声音和打断到静音的延迟需按[整体验收流程](../docs/MANUAL_TEST_PLAN.md)测量 |
+| GPU 状态与调优 | 托管对话目前使用 CPU。旧脚本的固定耗时建议不能作为本版测量结果，GPU 加速和显存占用须在相应运行包上另测 |
 
-排查当前版本优先使用[整体验收流程](../docs/MANUAL_TEST_PLAN.md)及桌面设置与诊断。开发分支导出的诊断可包含服务已记录的组件就绪标志，不含原始错误、设备名称或路径；它不进行新的设备检查或服务连接，可能不是实时状态。旧脚本依赖 [`src/`](../src/README.md) 与历史 Python 环境；运行前应先阅读对应源码，核对配置写入、服务连接和设备操作。
+### 汇总文件推理耗时
+
+将同机、相同模型和输入的 [`native-probe` 输出](../docs/NATIVE_WORKERS.md#stdio-探针)分别保存为 UTF-8 JSON。原始文件可能含转写、路径及诊断日志，请留在本机。使用以下命令读取两次成功运行的报告。
+
+```powershell
+cargo xtask native-timings 'D:\NativeValidation\run-01.json' 'D:\NativeValidation\run-02.json'
+```
+
+每次接受 1 至 128 份报告，单份最多 16 MiB。进程未回收、重复路径、模型校验记录不同或步骤输出类型不一致时会拒绝汇总。工具无法确认机器和输入一致，也不连接设备。
+
+输出按启动、总耗时、每个步骤及取消分别列出毫秒数的最小值、p50、p95 和最大值。百分位取排序后对应的最近秩，保留 0 毫秒样本。步骤按原顺序分开统计，便于比较首轮与后续轮次。取消耗时从发出取消请求算起，不包含预设等待。
 
 ## Rust 离线迁移与检查
 

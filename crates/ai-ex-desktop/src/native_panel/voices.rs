@@ -348,6 +348,7 @@ impl NativePanel {
             self.package(ui, "qwen3-tts-base-0.6b", requests);
             ui.label("选择你拥有使用权的清晰 WAV 录音，并填写录音中实际说出的文字。");
             ui.weak("录音由本地服务导入私人声音目录，人物分享包不会包含录音或对应原文。");
+            self.legacy_voice_controls(ui);
             ui.label("声音名称");
             ui.add(egui::TextEdit::singleline(&mut self.voice_name).char_limit(64));
             ui.label("参考 WAV 路径");
@@ -368,8 +369,21 @@ impl NativePanel {
                     .desired_width(f32::INFINITY)
                     .char_limit(16_000),
             );
-            ui.checkbox(&mut self.reference_english, "英文录音（默认中文）");
+            if self.reference_needs_language {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("旧配置的语言无法识别，请选择录音语言");
+                    for (label, english) in [("中文", false), ("英文", true)] {
+                        if ui.button(label).clicked() {
+                            self.reference_english = english;
+                            self.reference_needs_language = false;
+                        }
+                    }
+                });
+            } else {
+                ui.checkbox(&mut self.reference_english, "英文录音（默认中文）");
+            }
             let ready = self.config.is_some()
+                && !self.reference_needs_language
                 && !self.reference_path.trim().is_empty()
                 && !self.reference_text.trim().is_empty()
                 && !self.voice_name.trim().is_empty()

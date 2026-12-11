@@ -38,6 +38,9 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
+      - name: Check tracked source dependencies
+        run: cargo run --locked -p xtask -- zero-python-source --project .
+
       - name: Enforce crate dependency boundaries
         shell: pwsh
         run: ./tools/check_architecture.ps1

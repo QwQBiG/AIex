@@ -6,7 +6,7 @@
   "locks": [
     {
       "path": "Cargo.lock",
-      "sha256": "262bd015b995b43f66560bf72dcf629ee7216b2d0df3da14d49919b6d8a291c2",
+      "sha256": "29bccd429f7b12d50b31ac17e0d34217de3cd0e49fd47c183ff98199037f4bbf",
       "all_features": true,
       "roots": [
         "ai-ex-service",
@@ -16,7 +16,7 @@
     },
     {
       "path": "crates/ai-ex-desktop/Cargo.lock",
-      "sha256": "41d8812ce52af6bf6876026cf7b3f9ca0329d2f686780f67ef792eab9945ea95",
+      "sha256": "442f450fe1acba1ed89316f2a36bd421d1a735b471dbe016f2881f9ec35b4f41",
       "all_features": false,
       "roots": [
         "ai-ex-desktop"
@@ -655,6 +655,42 @@
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
           "original_bytes": 1023,
           "original_sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "asyncband",
+      "version": "0.8.1",
+      "license": "Apache-2.0",
+      "source": "https://static.crates.io/crates/asyncband/asyncband-0.8.1.crate",
+      "archive_sha256": "5f8bb6c71aaeab1228c642815ce997b9a9a6ae8fe37f774afcf22361acbd349e",
+      "roles": [
+        "runtime"
+      ],
+      "materials": [
+        {
+          "path": "DISCLAIMER",
+          "kind": "crate_original_notice",
+          "bytes": 555,
+          "sha256": "23ffe3a67d4e87ecbbf4930555582d48261841af0a441844308059dbd465852f",
+          "original_bytes": 555,
+          "original_sha256": "23ffe3a67d4e87ecbbf4930555582d48261841af0a441844308059dbd465852f"
+        },
+        {
+          "path": "LICENSE",
+          "kind": "crate_original_notice",
+          "bytes": 22035,
+          "sha256": "30d19b9f539ea8e765731187e4bb8878c56fabd5f6806ea3fb8335377dd2aafe",
+          "original_bytes": 22035,
+          "original_sha256": "30d19b9f539ea8e765731187e4bb8878c56fabd5f6806ea3fb8335377dd2aafe"
+        },
+        {
+          "path": "NOTICE",
+          "kind": "crate_original_notice",
+          "bytes": 179,
+          "sha256": "cf9d7e4f47322fa41b6ba9c6b9a72053526dda2a67b211c4d651357198bd5cca",
+          "original_bytes": 179,
+          "original_sha256": "cf9d7e4f47322fa41b6ba9c6b9a72053526dda2a67b211c4d651357198bd5cca"
         }
       ]
     },
@@ -8926,6 +8962,6 @@
   ],
   "unresolved": [],
   "notice_file": "PORTABLE_THIRD_PARTY.txt",
-  "notice_bytes": 3023824,
-  "notice_sha256": "0f138a4dc5eb094f746fb3b6ae5079a6888ad5a834cafa89c7fb9067307de9bb"
+  "notice_bytes": 3046946,
+  "notice_sha256": "0b58a62824630cd25ed761be5e8bee10c8aa78de65e3f69324f2dbd9d3575e5b"
 }

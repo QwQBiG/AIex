@@ -1,6 +1,10 @@
 [alias]
 xtask = "run --package xtask --"
 
+[build]
+jobs = 1
+incremental = false
+
 [profile.dev]
 debug = 1
 

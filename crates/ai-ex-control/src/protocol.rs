@@ -25,6 +25,9 @@ pub enum ControlCommand {
     Status,
     RuntimeTiming,
     SpeechSplit,
+    CheckMemoryStorage {
+        instance_id: Uuid,
+    },
     MemoryInspectionContext,
     InspectMemoryBackup {
         instance_id: Uuid,
@@ -175,6 +178,7 @@ pub enum ControlPayload {
         revision: u64,
         minimum: Option<usize>,
     },
+    MemoryStorage(crate::MemoryStorageObservation),
     Snapshot(RuntimeSnapshot),
     RuntimeTiming(RuntimeTiming),
     Persona(PersonaSnapshot),

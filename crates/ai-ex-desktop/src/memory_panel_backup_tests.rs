@@ -32,6 +32,7 @@ fn saved_entity_conflict_explains_failed_backup_without_changing_other_errors() 
     panel.draft = "synthetic draft".into();
     for message in [
         ai_ex_domain::MEMORY_SAVED_ENTITIES_CHANGED,
+        ai_ex_domain::MEMORY_UNKNOWN_FIELDS,
         "another synthetic failure",
     ] {
         let id = uuid::Uuid::new_v4();

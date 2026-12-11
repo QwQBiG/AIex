@@ -479,3 +479,113 @@ async fn raw_backup_control_keeps_all_profiles_and_survives_persona_switch() {
     assert_eq!(fs::read(&source).unwrap(), original);
     fs::remove_file(expected).unwrap();
 }
+
+#[tokio::test]
+async fn raw_backup_is_queryable_after_unread_start_response() {
+    use ai_ex_control::{ControlRequest, RawMemoryBackupState};
+    use ai_ex_domain::MemoryRequest;
+    use tokio::io::AsyncWriteExt;
+
+    let mut service = ServiceProcess::with_memory("--managed", true, "http://127.0.0.1:1", true);
+    service.ready().await;
+    service
+        .client
+        .send(ControlCommand::Memory {
+            request: MemoryRequest::Remember {
+                profile_id: "default".into(),
+                text: "synthetic raw backup".into(),
+            },
+        })
+        .await
+        .unwrap();
+    let source = service.directory.join("memory.jsonl");
+    let original = fs::read(&source).unwrap();
+    let ControlPayload::MemoryInspectionContext { instance_id, .. } = service
+        .client
+        .send(ControlCommand::MemoryInspectionContext)
+        .await
+        .unwrap()
+    else {
+        panic!("context expected")
+    };
+    let operation_id = Uuid::new_v4();
+    let ControlPayload::RawMemoryBackupPlan {
+        plan_id, output, ..
+    } = service
+        .client
+        .send(ControlCommand::PrepareRawMemoryBackup {
+            instance_id,
+            operation_id,
+        })
+        .await
+        .unwrap()
+    else {
+        panic!("raw backup plan expected")
+    };
+    let output = PathBuf::from(output.as_str());
+    assert!(!output.exists());
+    let start = || ControlCommand::StartRawMemoryBackup {
+        instance_id,
+        operation_id,
+        plan_id,
+    };
+
+    // Send the authenticated request over a real connection, then disconnect
+    // without reading its response. The service may already have sent it.
+    let settings = ai_ex_config::AppConfig::parse(
+        &fs::read_to_string(service.directory.join("service.toml")).unwrap(),
+    )
+    .unwrap();
+    let token = fs::read_to_string(service.directory.join("control.token")).unwrap();
+    let request = ControlRequest {
+        request_id: Uuid::new_v4(),
+        token,
+        command: start(),
+    };
+    let mut bytes = serde_json::to_vec(&request).unwrap();
+    bytes.push(b'\n');
+    let mut connection = tokio::net::TcpStream::connect(&settings.control.bind)
+        .await
+        .unwrap();
+    connection.write_all(&bytes).await.unwrap();
+    connection.shutdown().await.unwrap();
+    drop(connection);
+
+    let status = tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            let ControlPayload::RawMemoryBackupStatus(status) = service
+                .client
+                .send(ControlCommand::RawMemoryBackupStatus {
+                    instance_id,
+                    operation_id,
+                })
+                .await
+                .unwrap()
+            else {
+                panic!("raw backup status expected")
+            };
+            match &status.state {
+                RawMemoryBackupState::Written { .. } => break status,
+                RawMemoryBackupState::Unknown | RawMemoryBackupState::Running => {
+                    tokio::time::sleep(Duration::from_millis(30)).await;
+                }
+                RawMemoryBackupState::CapacityReached => panic!("backup was not admitted"),
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(status.instance_id, instance_id);
+    assert_eq!(status.operation_id, operation_id);
+    assert_eq!(status.output.unwrap().as_str(), output.to_str().unwrap());
+    assert_eq!(fs::read(&output).unwrap(), original);
+    assert_eq!(fs::read(&source).unwrap(), original);
+    assert!(matches!(service.client.send(start()).await.unwrap(),
+        ControlPayload::RawMemoryBackupStatus(status) if matches!(status.state, RawMemoryBackupState::Written { .. })));
+    assert_eq!(fs::read(&output).unwrap(), original);
+    assert_eq!(fs::read(&source).unwrap(), original);
+    drop(service.child.stdin.take());
+    service.exited().await;
+    assert_eq!(fs::read(&source).unwrap(), original);
+    fs::remove_file(output).unwrap();
+}

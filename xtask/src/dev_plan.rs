@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
+pub(crate) const DEFAULT_JOBS: u32 = 1;
+pub(crate) const DEFAULT_MINIMUM_FREE_GIB: u32 = 30;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Workspace {
     Core,
@@ -76,8 +79,8 @@ impl Default for Options {
             task: Task::Check,
             packages: Vec::new(),
             test_filter: None,
-            jobs: 2,
-            minimum_free_gib: 10,
+            jobs: DEFAULT_JOBS,
+            minimum_free_gib: DEFAULT_MINIMUM_FREE_GIB,
             keep_incremental: false,
             release: false,
             offline: false,
@@ -254,6 +257,15 @@ pub(crate) fn prepare(arguments: &[OsString]) -> Result<(PathBuf, Value), String
     )
 }
 
+pub(crate) fn check_space(free_bytes: u64, minimum_free_bytes: u64) -> Result<(), String> {
+    if free_bytes < minimum_free_bytes {
+        return Err(format!(
+            "Insufficient free disk space: {free_bytes} bytes available, {minimum_free_bytes} required. Inspect tools/manage_build_cache.ps1 first."
+        ));
+    }
+    Ok(())
+}
+
 pub(crate) fn plan(
     repository: &Path,
     options: &Options,
@@ -270,11 +282,7 @@ pub(crate) fn plan(
     };
     validate_options(options)?;
     let minimum_free_bytes = u64::from(options.minimum_free_gib) * 1_073_741_824;
-    if free_bytes < minimum_free_bytes {
-        return Err(format!(
-            "Insufficient free disk space: {free_bytes} bytes available, {minimum_free_bytes} required. Inspect tools/manage_build_cache.ps1 first."
-        ));
-    }
+    check_space(free_bytes, minimum_free_bytes)?;
     let manifest = manifest_path(repository, options.workspace);
     let target = target_path(repository, options.workspace);
     let manifest = manifest.to_str().ok_or("Manifest path is not Unicode")?;
@@ -285,7 +293,7 @@ pub(crate) fn plan(
     } else {
         inherited_incremental
             .filter(|value| !value.is_empty())
-            .unwrap_or("1")
+            .unwrap_or("0")
     };
     let mut base = vec![
         "--manifest-path".to_owned(),
@@ -580,7 +588,7 @@ mod tests {
             let report = plan(
                 &root,
                 &options(Task::Check, workspace),
-                11 * 1_073_741_824,
+                31 * 1_073_741_824,
                 None,
             )
             .unwrap();
@@ -591,8 +599,9 @@ mod tests {
                 .split('/')
                 .fold(root.clone(), |path, component| path.join(component));
             assert_eq!(report["target"], target.to_str().unwrap());
-            assert_eq!(report["jobs"], 2);
-            assert_eq!(report["minimum_free_bytes"], 10 * 1_073_741_824_u64);
+            assert_eq!(report["jobs"], 1);
+            assert_eq!(report["incremental"], "0");
+            assert_eq!(report["minimum_free_bytes"], 30 * 1_073_741_824_u64);
             let args = report["commands"][0]["arguments"].as_array().unwrap();
             assert_eq!(
                 args.as_slice(),
@@ -674,7 +683,7 @@ mod tests {
         );
         assert_eq!(
             plan(&root, &settings, u64::MAX, Some("")).unwrap()["incremental"],
-            "1"
+            "0"
         );
         settings.release = true;
         assert_eq!(
@@ -706,8 +715,8 @@ mod tests {
         settings.packages = vec!["not a package".into()];
         assert!(plan(&root, &settings, u64::MAX, None).is_err());
         settings.packages.clear();
-        assert!(plan(&root, &settings, 10 * 1_073_741_824 - 1, None).is_err());
-        assert!(plan(&root, &settings, 10 * 1_073_741_824, None).is_ok());
+        assert!(plan(&root, &settings, 30 * 1_073_741_824 - 1, None).is_err());
+        assert!(plan(&root, &settings, 30 * 1_073_741_824, None).is_ok());
         settings.jobs = 0;
         assert!(plan(&root, &settings, u64::MAX, None).is_err());
         assert!(plan(Path::new("relative"), &Options::default(), u64::MAX, None).is_err());

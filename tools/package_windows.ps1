@@ -1,8 +1,8 @@
 [CmdletBinding()]
 param(
     [string]$OutputDirectory,
-    [ValidateRange(1, 16)][int]$Jobs = 2,
-    [ValidateRange(1, 1048576)][int]$MinimumFreeGiB = 10,
+    [ValidateRange(1, 16)][int]$Jobs = 1,
+    [ValidateRange(1, 1048576)][int]$MinimumFreeGiB = 30,
     [switch]$SkipBuild,
     [switch]$Offline
 )

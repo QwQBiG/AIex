@@ -4,8 +4,8 @@ param(
     [ValidateSet('check', 'build', 'test', 'clippy', 'verify')][string]$Task = 'check',
     [ValidatePattern('^[A-Za-z0-9_-]+$')][string[]]$Package = @(),
     [string]$TestFilter,
-    [ValidateRange(1, 16)][int]$Jobs = 2,
-    [ValidateRange(1, 1048576)][int]$MinimumFreeGiB = 10,
+    [ValidateRange(1, 16)][int]$Jobs = 1,
+    [ValidateRange(1, 1048576)][int]$MinimumFreeGiB = 30,
     [switch]$KeepIncremental,
     [switch]$Release,
     [switch]$Offline,
@@ -30,13 +30,17 @@ $target = if ($Workspace -eq 'desktop') {
     Join-Path $repository 'target'
 }
 $drive = [IO.Path]::GetPathRoot($target).TrimEnd('\').TrimEnd(':')
-$free = (Get-PSDrive -Name $drive).Free
 $required = [long]$MinimumFreeGiB * 1GB
-if ($free -lt $required) {
-    throw "Insufficient free disk space: $free bytes available, $required required. Inspect tools/manage_build_cache.ps1 first."
+function Get-CheckedBuildSpace {
+    $available = (Get-PSDrive -Name $drive).Free
+    if ($available -lt $required) {
+        throw "Insufficient free disk space: $available bytes available, $required required. Inspect tools/manage_build_cache.ps1 first."
+    }
+    return $available
 }
+$free = Get-CheckedBuildSpace
 $incremental = if ($KeepIncremental) { '1' } elseif ($Release -or $Task -in @('test', 'clippy', 'verify')) { '0' } else { $env:CARGO_INCREMENTAL }
-if (-not $incremental) { $incremental = '1' }
+if (-not $incremental) { $incremental = '0' }
 $base = @('--manifest-path', $manifest, '--all-features', '--locked')
 if ($Package.Count) {
     foreach ($name in $Package) { $base += @('--package', $name) }
@@ -77,11 +81,37 @@ try {
     $env:CARGO_TARGET_DIR = $target
     $env:CARGO_INCREMENTAL = $incremental
     $env:CARGO_BUILD_JOBS = [string]$Jobs
+    $cargo = Get-Command -Name cargo -ErrorAction Stop
     foreach ($command in $commands) {
+        [void](Get-CheckedBuildSpace)
         $arguments = $command.arguments
-        & cargo @arguments
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        if ($cargo.CommandType -ne 'Application' -or $cargo.Extension -ne '.exe') {
+            # Shell functions and wrappers run in the caller's execution context.
+            & cargo @arguments
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            continue
+        }
+        $info = [Diagnostics.ProcessStartInfo]::new($cargo.Path)
+        $info.UseShellExecute = $false
+        $info.WorkingDirectory = $repository
+        foreach ($argument in $arguments) { $info.ArgumentList.Add($argument) }
+        $process = [Diagnostics.Process]::Start($info)
+        try {
+            while (-not $process.WaitForExit(2000)) {
+                [void](Get-CheckedBuildSpace)
+            }
+            if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+        } finally {
+            # On cancellation or a failed space check, use the owned handle only.
+            try {
+                if (-not $process.HasExited) {
+                    $process.Kill($true)
+                    if (-not $process.WaitForExit(5000)) { throw 'Cargo did not exit in time.' }
+                }
+            } finally { $process.Dispose() }
+        }
     }
+    exit 0
 } finally {
     Pop-Location
     foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $previous[$name], 'Process') }

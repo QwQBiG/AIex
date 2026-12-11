@@ -26,6 +26,13 @@ param([Parameter(Mandatory)][string]$RequestPath)
 $ErrorActionPreference = 'Stop'
 $request = Get-Content -LiteralPath $RequestPath -Encoding UTF8 -Raw | ConvertFrom-Json
 $global:DevelopmentFake = @{ request = $request; calls = [Collections.Generic.List[object]]::new() }
+if ($request.fail_step -eq 'low-space') {
+    function global:Get-PSDrive {
+        param([string]$Name)
+        $remaining = if ($global:DevelopmentFake.calls.Count) { 1 } else { 2GB }
+        [pscustomobject]@{ Name = $Name; Free = $remaining }
+    }
+}
 function global:cargo {
     $values = @($args | ForEach-Object { [string]$_ })
     $global:DevelopmentFake.calls.Add([ordered]@{
@@ -125,8 +132,10 @@ try {
     $release = Invoke-Development @{ Task = 'build'; Release = $true }
     $override = Invoke-Development @{ Task = 'build'; Release = $true; KeepIncremental = $true }
     $inherited = Invoke-Development @{ Task = 'check' } -InheritedIncremental '0'
+    $default = Invoke-Development @{ Task = 'check' } -InheritedIncremental ''
     Assert-Development ($release.calls[0].incremental -ceq '0') 'Release enabled incremental caches by default.'
-    Assert-Development ($release.calls[0].jobs -ceq '2') 'Default builds exceeded the bounded job policy.'
+    Assert-Development ($release.calls[0].jobs -ceq '1') 'Default builds exceeded the bounded job policy.'
+    Assert-Development ($default.calls[0].incremental -ceq '0') 'Daily check enabled incremental caches by default.'
     Assert-Development ($override.calls[0].incremental -ceq '1') 'Explicit incremental override was lost.'
     Assert-Development ($inherited.calls[0].incremental -ceq '0') 'Daily check ignored the inherited incremental preference.'
     Add-DevelopmentCase 'release_incremental_is_opt_in'
@@ -148,6 +157,11 @@ try {
     $failed = Invoke-Development @{ Task = 'verify'; Offline = $true } -ExpectedExit 37 -FailStep 'test'
     Assert-Development ((@($failed.calls | ForEach-Object { $_.arguments[0] }) -join ',') -ceq 'fmt,test') 'Verify continued after a failed check.'
     Add-DevelopmentCase 'failed_checks_stop_and_restore_the_calling_environment'
+
+    $low = Invoke-Development @{ Task = 'verify' } -ExpectedExit 1 -FailStep 'low-space'
+    Assert-Development ($low.calls.Count -eq 1 -and $low.calls[0].arguments[0] -ceq 'fmt' -and
+        $low.error -like '*Insufficient free disk space*') 'Verify continued when space ran low after formatting.'
+    Add-DevelopmentCase 'low_space_stops_subsequent_steps'
 
     [void][IO.Directory]::CreateDirectory($coreTarget)
     $leasePath = Join-Path $coreTarget '.development.lock'

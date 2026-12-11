@@ -3,6 +3,7 @@
 mod client;
 #[cfg(test)]
 mod desktop_runtime_tests;
+mod memory_storage;
 #[cfg(test)]
 mod native_tests;
 mod protocol;
@@ -18,6 +19,7 @@ pub use ai_ex_domain::{
 pub use ai_ex_domain::{NativeReply, NativeRequest};
 pub use ai_ex_observability::{RuntimeTiming, TurnTiming};
 pub use client::ControlClient;
+pub use memory_storage::{MemoryStorageLocation, MemoryStorageObservation};
 pub use protocol::{
     ControlCommand, ControlPayload, ControlRequest, ControlResponse, LegacyCandidateState,
     LegacyCandidateStatus, LegacyMemoryBackupInspection, MemoryBackupInspection,

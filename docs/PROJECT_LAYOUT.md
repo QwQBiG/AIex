@@ -1,12 +1,12 @@
 # 项目目录与维护入口
 
-当前产品由 Rust 服务和原生桌面组成。旧 Python 实现、资源与迁移资料仍保留在仓库；查找当前行为时先进入 `crates/`。模块职责和数据流见[架构说明](ARCHITECTURE.md)，使用入口见[项目 README](../README.md)。
+桌面、服务、模型适配器与迁移器的 Rust 源码位于 `crates/`。原生工作进程单独构建，工程命令集中在 `xtask/`。模块职责和数据流见[架构说明](ARCHITECTURE.md)，使用入口见[项目 README](../README.md)。
 
 ## 主线目录
 
 ```text
 Cargo.toml / Cargo.lock        核心 workspace 与固定依赖
-xtask/                       Rust 工程入口：文件/进程验证、原生分发与对应源码
+xtask/                       架构检查、模型验证、耗时汇总、打包与分发检查
 crates/
   ai-ex-domain/               领域类型与错误
   ai-ex-core/                 会话编排、端口与取消边界
@@ -27,10 +27,10 @@ crates/
   ...                        模型、记忆、声音、舞台及其他适配器
 native-workers/              独立锁文件；support、BGE、Sherpa、Qwen 四个包
 config/                      Rust 配置样例、角色与场景示例
-config_examples/             回放事件，以及旧 Python JSON 配置
-tools/                       架构检查、打包、令牌工具及旧诊断工具
+config_examples/             Rust 回放事件和旧版 JSON 配置样例
+tools/                       PowerShell 开发入口与 Rust 工具使用说明
 docs/                        当前指南、协议、架构、版本和迁移记录
-.github/workflows/rust.yml    核心与桌面质量检查
+.github/workflows/rust.yml    核心、桌面、原生工作进程及工程入口检查
 ```
 
 主工作区包含 36 包（含 `xtask`），独立桌面 1 包，`native-workers` 独立工作区 4 包；三个清单实际元数据合计 41 包。检查、测试和格式化分别覆盖这三个入口。桌面仍通过控制客户端连接服务，不直接依赖模型或设备适配器。
@@ -63,8 +63,9 @@ docs/                        当前指南、协议、架构、版本和迁移记
 | `strategy_loop` | 可选慢速观察，只建议同一目标的搜索区域，由宿主核验后应用 |
 | `native_runtime/` | 原生配置版本检查、异步组件操作、私人声音、托管对话与试听生命周期 |
 | `native_ports` | 原生声音、转写和嵌入与现有会话端口的组合 |
+| `native_desktop` | 独立的 Windows 窗口绑定、帧核对、许可与单步动作 |
 
-`ai-ex-automation` 拥有可复用的模板搜索、`ReflexSession` 与 permit/审计动作链。当前服务回放使用 `DryRunAutomationPort`；真实 Windows 捕获和键鼠适配仍待接入，不能用合成回放结果代替实机验收。操作与预算合同见[模板回放](TEMPLATE_GAME.md)。
+`ai-ex-automation` 提供模板搜索、`ReflexSession` 和动作协调器。`StartTemplate` 使用 `DryRunAutomationPort` 合成回放。`StartNative` 通过 Windows 平台适配器执行受控单步操作，需单独在专用窗口验收。操作与预算合同见[模板回放](TEMPLATE_GAME.md)。
 
 `ai-ex-memory` 内部按记录/写入、召回/评分、实体/媒体查询和显式管理维护组织；具体入口见[记忆存储与检索职责](ARCHITECTURE.md#记忆存储与检索职责)。旧数据格式转换和 Chroma 快照桥接归 `ai-ex-migrate`，不由桌面直接访问旧数据库。迁移范围及验证检查点见[Rust 迁移记录](RUST_ONLY_MIGRATION.md)。
 
@@ -75,11 +76,11 @@ docs/                        当前指南、协议、架构、版本和迁移记
 | [docs/README.md](README.md) | 当前文档导航 |
 | `docs/releases/` | 已发布版本的交付范围与验证记录；后续未发布改动不回写为旧版修复 |
 | `docs/protocol/` | 协议样例与跨模块契约资料 |
-| [src/](../src/README.md)、[tests/](../tests/README.md)、根 `main.py` 和 `requirements.txt` | 历史 Python 源码、测试及依赖参考，不是便携版启动路径 |
+| [src/](../src/README.md)、[tests/](../tests/README.md) | 旧模块和当前测试的导航。退役前的源码、测试及依赖可在提交 `9ff6f1a` 下查阅 |
 | `config_examples/*.json` | 旧配置参考；同目录的 JSONL 回放文件仍供 Rust 工具使用 |
 | 根目录的历史报告 | 迁移背景，不作为当前功能或测试通过的证据 |
 
-旧代码和资源的移除条件见[退役清单](LEGACY_RETIREMENT.md)。目录标为历史，不表示其数据已迁移或可以删除。
+旧功能和数据边界见[退役清单](LEGACY_RETIREMENT.md)。源码退役不会迁移本机数据。检查 Git 跟踪的源码与启动命令时运行 `cargo xtask zero-python-source --project .`，发布前另按[工具索引](../tools/README.md)检查实际便携包与运行包。
 
 ## 资源、私有数据与生成物
 
@@ -94,7 +95,7 @@ docs/                        当前指南、协议、架构、版本和迁移记
 | `config/native-catalog.json`、`docs/native-distribution/` | 当前固定组件目录，以及固定输入的来源、摘要与许可材料；生成顺序见[原生发行工具](../xtask/NATIVE_DISTRIBUTION.md) |
 | `target/`、`crates/ai-ex-desktop/target/`、`native-workers/target/` | 三个构建入口的生成目录，也可保存验证证据，不提交构建缓存 |
 | `dist/` | Windows 便携包输出，发布脚本仅装入明确列出的分发文件 |
-| `logs/`、Python 缓存 | 可由运行重新创建，不把“曾清理”当作当前不存在的证明 |
+| `logs/`、历史缓存 | 本机生成物，可能包含私人内容，分享诊断前先核对 |
 
 根目录的历史资源并非全部被 Git 忽略。判断能否分享时以实际跟踪状态和内容为准，不能只凭目录名称。此次结构说明不改变已有数据、模型或旧资源的存放位置。
 

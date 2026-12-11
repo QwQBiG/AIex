@@ -23,6 +23,7 @@ mod policy;
 mod provenance;
 mod record;
 mod retrieval;
+mod shape;
 mod writer;
 
 #[cfg(test)]
@@ -30,6 +31,9 @@ mod persistence_tests;
 
 #[cfg(test)]
 mod rewrite_guard_tests;
+
+#[cfg(test)]
+mod unknown_field_tests;
 
 #[cfg(test)]
 mod management_tests;
@@ -382,13 +386,13 @@ impl MemoryStore {
             .filter(|record| kind.is_none_or(|expected| record.kind == expected))
             .cloned()
             .collect();
-        writer::check_rewrite(&records)?;
         let provenance = if kind.is_none() {
             self.inner.provenance.read().await.for_profile(&profile_id)
         } else {
             // A kind-specific export must not expose unrelated imported candidates.
             provenance::Provenance::default()
         };
+        writer::check_rewrite(&records, &provenance)?;
         drop(snapshot);
         let content = provenance::serialize_document(&records, &provenance)?;
         let destination = destination.as_ref();

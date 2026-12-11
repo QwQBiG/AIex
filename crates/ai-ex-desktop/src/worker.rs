@@ -18,6 +18,8 @@ mod backup_inspection;
 mod desktop;
 #[path = "worker_input_status.rs"]
 mod input_status;
+#[path = "worker_memory_storage.rs"]
+mod memory_storage;
 #[path = "worker_native.rs"]
 mod native;
 #[path = "worker_runtime_timing.rs"]
@@ -57,6 +59,10 @@ pub struct SpeechSplitStatus {
 }
 
 pub enum WorkerCommand {
+    MemoryStorage {
+        request_id: u64,
+        instance_id: uuid::Uuid,
+    },
     BackupInspection {
         request_id: u64,
         command: ControlCommand,
@@ -101,6 +107,10 @@ pub enum WorkerCommand {
 }
 
 pub enum WorkerEvent {
+    MemoryStorage {
+        request_id: u64,
+        result: Result<ai_ex_control::MemoryStorageObservation, ()>,
+    },
     BackupInspection {
         request_id: u64,
         result: Result<ControlPayload, AppError>,
@@ -249,6 +259,10 @@ struct QueuedCommand {
 
 fn reject_command(events: &Sender<WorkerEvent>, command: WorkerCommand, message: &str) -> bool {
     let event = match command {
+        WorkerCommand::MemoryStorage { request_id, .. } => WorkerEvent::MemoryStorage {
+            request_id,
+            result: Err(()),
+        },
         WorkerCommand::BackupInspection { request_id, .. } => WorkerEvent::BackupInspection {
             request_id,
             result: Err(AppError::unavailable(message)),
@@ -798,6 +812,7 @@ async fn send_command(
         | WorkerCommand::NativeDesktop { .. }
         | WorkerCommand::NativeDesktopGuarded { .. }
         | WorkerCommand::BackupInspection { .. }
+        | WorkerCommand::MemoryStorage { .. }
         | WorkerCommand::SpeechSplit { .. } => {
             return Err(AppError::protocol(
                 "desktop control requires its dedicated lane",
@@ -962,12 +977,21 @@ pub(crate) async fn run_commands(
     let (desktop_commands, desktop_rx) = tokio::sync::mpsc::channel(32);
     let (speech_commands, speech_rx) = tokio::sync::mpsc::channel(4);
     let (inspection_commands, inspection_rx) = tokio::sync::mpsc::channel(1);
+    let (storage_commands, storage_rx) = tokio::sync::mpsc::channel(1);
     let epoch = AtomicU64::new(0);
     let native_epoch = AtomicU64::new(0);
     let desktop_epoch = AtomicU64::new(0);
     let router = async {
         while let Some(command) = commands.recv().await {
             let command = match command {
+                command @ WorkerCommand::MemoryStorage { .. } => {
+                    if let Err(error) = storage_commands.try_send(command)
+                        && !reject_command(events, error.into_inner(), "记忆存储检查正忙。")
+                    {
+                        return;
+                    }
+                    continue;
+                }
                 command @ WorkerCommand::BackupInspection { .. } => {
                     if let Err(error) = inspection_commands.try_send(command)
                         && !reject_command(events, error.into_inner(), "备份检查正忙，请稍后重试。")
@@ -1122,6 +1146,7 @@ pub(crate) async fn run_commands(
                 desktop::run(client, desktop_rx, events, &desktop_epoch),
                 speech_split::execute(client, speech_rx, events),
                 backup_inspection::execute(client, inspection_rx, events),
+                memory_storage::execute(client, storage_rx, events),
                 execute_automation(client, regular_rx, events, Some(&epoch)),
                 execute_automation(client, pause_rx, events, None),
                 execute_automation(client, stop_rx, events, None),

@@ -89,6 +89,7 @@ pub struct DesktopApp {
     retained_messages: VecDeque<navigation::RetainedMessage>,
     show_retained: bool,
     memory: crate::memory_panel::MemoryPanel,
+    memory_storage: crate::memory_storage_panel::MemoryStoragePanel,
     voice_input_fresh: bool,
     voice_sampling_generation: u64,
     native_input_status: NativeInputStatus,
@@ -164,6 +165,7 @@ impl DesktopApp {
             retained_messages: VecDeque::new(),
             show_retained: false,
             memory: Default::default(),
+            memory_storage: Default::default(),
             voice_input_fresh: false,
             voice_sampling_generation: 0,
             native_input_status: NativeInputStatus::Unknown,
@@ -231,6 +233,8 @@ impl DesktopApp {
             .synchronize(self.state.runtime.instance_id, connected);
         self.speech_split
             .synchronize(self.state.runtime.instance_id, connected);
+        self.memory_storage
+            .synchronize(self.state.runtime.instance_id, connected);
         self.native_desktop
             .synchronize(self.state.runtime.instance_id, connected);
         let inspection_ready =
@@ -260,6 +264,9 @@ impl DesktopApp {
                 WorkerCommand::BackupInspection { request_id, .. } => {
                     let _ = self.backup_inspection.receive(request_id, Err(failure));
                 }
+                WorkerCommand::MemoryStorage { request_id, .. } => {
+                    self.memory_storage.receive(request_id, Err(()));
+                }
                 _ => self.last_error = Some(failure.to_string()),
             }
         }
@@ -283,6 +290,10 @@ impl DesktopApp {
     fn drain_events(&mut self) {
         while let Ok(event) = self.worker.events.try_recv() {
             match event {
+                WorkerEvent::MemoryStorage { request_id, result } => {
+                    self.synchronize_desktop_controls();
+                    self.memory_storage.receive(request_id, result);
+                }
                 WorkerEvent::BackupInspection { request_id, result } => {
                     self.synchronize_desktop_controls();
                     if let Some(command) = self.backup_inspection.receive(request_id, result) {

@@ -55,6 +55,8 @@ pub(crate) struct MemoryRecord {
     #[serde(skip)]
     pub saved_entities_changed: bool,
     #[serde(skip)]
+    pub unknown_fields: bool,
+    #[serde(skip)]
     pub terms: BTreeSet<String>,
     #[serde(skip)]
     pub lowercase_text: String,
@@ -78,6 +80,7 @@ impl MemoryRecord {
             embedding: None,
             legacy_metadata: None,
             saved_entities_changed: false,
+            unknown_fields: false,
             terms: BTreeSet::new(),
             lowercase_text: String::new(),
             normalized: Vec::new(),

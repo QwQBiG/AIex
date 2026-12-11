@@ -70,6 +70,9 @@ fn validates_targets_and_task_order_without_creating_files() {
     let mut plan = report(&root, Task::Verify);
     assert!(!root.join("target").exists());
     assert!(parse_plan(&root, &plan).is_ok());
+    let mut missing_threshold = plan.clone();
+    missing_threshold["minimum_free_bytes"] = Value::Null;
+    assert!(parse_plan(&root, &missing_threshold).is_err());
     plan["target"] = "elsewhere".into();
     assert!(parse_plan(&root, &plan).is_err());
     let mut plan = report(&root, Task::Verify);
@@ -77,6 +80,35 @@ fn validates_targets_and_task_order_without_creating_files() {
     assert!(parse_plan(&root, &plan).is_err());
     assert!(!root.join("target").exists());
     fs::remove_dir(root).unwrap();
+}
+
+#[test]
+fn idle_child_for_disk_check() {
+    if std::env::var_os("AIEX_DEV_DISK_CHECK_CHILD").is_some() {
+        std::thread::sleep(Duration::from_secs(10));
+    }
+}
+
+#[test]
+fn stops_before_launch_or_during_execution_if_space_runs_low() {
+    let low = || crate::dev_plan::check_space(1, 2);
+    let mut missing = Command::new("missing-build-tool");
+    let error = run_checked(&mut missing, Duration::ZERO, low).unwrap_err();
+    assert!(error.contains("Insufficient free disk space"));
+
+    let mut child = Command::new(std::env::current_exe().unwrap());
+    child
+        .args(["--exact", "dev_run::tests::idle_child_for_disk_check"])
+        .env("AIEX_DEV_DISK_CHECK_CHILD", "1")
+        .stdout(std::process::Stdio::null());
+    let mut probes = 0;
+    let error = run_checked(&mut child, Duration::from_millis(50), || {
+        probes += 1;
+        if probes == 1 { Ok(()) } else { low() }
+    })
+    .unwrap_err();
+    assert_eq!(probes, 2);
+    assert_eq!(error, low().unwrap_err());
 }
 
 #[test]
@@ -126,7 +158,7 @@ fn executes_in_order_and_stops_on_failure() {
         assert_eq!(execution.root, root);
         assert_eq!(execution.target, root.join("target"));
         assert_eq!(execution.incremental, "0");
-        assert_eq!(execution.jobs, 2);
+        assert_eq!(execution.jobs, 1);
         calls.push(command.name.clone());
         Ok(if command.name == "test" { 42 } else { 0 })
     })
@@ -197,7 +229,7 @@ fn child_checks_development_environment() {
         root.join("target")
     );
     assert_eq!(std::env::var("CARGO_INCREMENTAL").unwrap(), "0");
-    assert_eq!(std::env::var("CARGO_BUILD_JOBS").unwrap(), "2");
+    assert_eq!(std::env::var("CARGO_BUILD_JOBS").unwrap(), "1");
 }
 
 #[cfg(windows)]

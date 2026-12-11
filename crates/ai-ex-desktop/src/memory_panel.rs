@@ -299,6 +299,15 @@ impl MemoryPanel {
                     );
                     return false;
                 }
+                if pending.mutation
+                    && error.kind == ai_ex_domain::ErrorKind::InvalidTransition
+                    && error.message == ai_ex_domain::MEMORY_UNKNOWN_FIELDS
+                {
+                    self.feedback = Some(
+                        "记忆中含当前版本无法保留的字段，本次未修改记忆。草稿已保留；请先保存完整原始记忆文件副本，暂缓修改并核对原始数据。".to_owned(),
+                    );
+                    return false;
+                }
                 let uncertain = pending.mutation
                     && matches!(
                         error.kind,

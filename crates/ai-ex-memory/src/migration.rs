@@ -11,6 +11,7 @@ pub struct MemoryMigrationReport {
     pub source_associations: usize,
     pub inactive_source_associations: usize,
     pub changed_saved_entity_records: usize,
+    pub unknown_field_rows: usize,
 }
 
 fn report(document: &document::Document) -> MemoryMigrationReport {
@@ -31,6 +32,12 @@ fn report(document: &document::Document) -> MemoryMigrationReport {
             .iter()
             .filter(|record| record.saved_entities_changed)
             .count(),
+        unknown_field_rows: document
+            .records
+            .iter()
+            .filter(|record| record.unknown_fields)
+            .count()
+            + document.provenance.unknown_rows.values().sum::<usize>(),
     }
 }
 
@@ -39,11 +46,11 @@ pub fn inspect_memory_jsonl(content: &str) -> Result<MemoryMigrationReport, AppE
     Ok(report(&document::parse(content)?))
 }
 
-/// Return a new document only when saved entities survive reconstruction.
+/// Refuse output when reconstruction changes saved entities or drops unknown fields.
 pub fn migrate_jsonl(content: &str) -> Result<(String, MemoryMigrationReport), AppError> {
     let document = document::parse(content)?;
     let report = report(&document);
-    writer::check_rewrite(&document.records)?;
+    writer::check_rewrite(&document.records, &document.provenance)?;
     let output = provenance::serialize_document(&document.records, &document.provenance)?;
     Ok((output, report))
 }

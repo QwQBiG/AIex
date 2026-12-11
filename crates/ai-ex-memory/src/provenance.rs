@@ -11,6 +11,7 @@ pub(super) const SCHEMA_VERSION: u32 = 2;
 pub(super) struct Provenance {
     pub candidates: Vec<ImportedMemoryEntity>,
     pub sources: Vec<MemoryEntitySource>,
+    pub unknown_rows: BTreeMap<String, usize>,
 }
 
 impl Provenance {
@@ -94,6 +95,12 @@ impl Provenance {
                 .iter()
                 .filter(|s| s.profile_id == profile)
                 .cloned()
+                .collect(),
+            unknown_rows: self
+                .unknown_rows
+                .get(profile)
+                .map(|count| (profile.to_owned(), *count))
+                .into_iter()
                 .collect(),
         }
     }

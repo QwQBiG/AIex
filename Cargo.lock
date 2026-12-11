@@ -380,6 +380,7 @@ dependencies = [
  "ai-ex-vision",
  "ai-ex-vts",
  "async-trait",
+ "asyncband",
  "flate2",
  "hound",
  "image",
@@ -533,6 +534,12 @@ dependencies = [
  "quote",
  "syn 3.0.3",
 ]
+
+[[package]]
+name = "asyncband"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5f8bb6c71aaeab1228c642815ce997b9a9a6ae8fe37f774afcf22361acbd349e"
 
 [[package]]
 name = "atomic-waker"

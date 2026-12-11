@@ -99,6 +99,25 @@ fn saved_entity_conflict_shows_specific_guidance_and_preserves_draft() {
 }
 
 #[test]
+fn unknown_fields_explain_the_safe_next_step_and_preserve_draft() {
+    let mut panel = MemoryPanel::default();
+    panel.set_profile("first");
+    panel.draft = "synthetic draft".into();
+    let id = begin(&mut panel, note("first"));
+    assert!(!panel.receive(
+        id,
+        Err(AppError::invalid_transition(
+            ai_ex_domain::MEMORY_UNKNOWN_FIELDS
+        ))
+    ));
+    assert_eq!(panel.draft, "synthetic draft");
+    let feedback = panel.feedback.as_ref().unwrap();
+    assert!(feedback.contains("无法保留的字段"));
+    assert!(feedback.contains("完整原始记忆文件副本"));
+    assert!(!panel.requires_review);
+}
+
+#[test]
 fn wrong_scope_or_payload_cannot_replace_visible_records() {
     let mut panel = MemoryPanel::default();
     panel.set_profile("first");

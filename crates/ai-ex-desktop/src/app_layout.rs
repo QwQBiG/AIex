@@ -464,6 +464,12 @@ impl DesktopApp {
         self.show_policy_panel(ui);
         self.show_speech_split(ui);
         self.synchronize_desktop_controls();
+        if let Some((request_id, instance_id)) = self.memory_storage.show(ui) {
+            self.send_desktop_control(crate::worker::WorkerCommand::MemoryStorage {
+                request_id,
+                instance_id,
+            });
+        }
         for command in self.desktop_runtime.show(ui) {
             self.send_desktop_control(command);
         }

@@ -6,7 +6,15 @@ pub(super) enum WriteIntent {
     AppendUnlessLegacy,
 }
 
-pub(super) fn check_rewrite(records: &[MemoryRecord]) -> Result<(), AppError> {
+pub(super) fn check_rewrite(
+    records: &[MemoryRecord],
+    provenance: &provenance::Provenance,
+) -> Result<(), AppError> {
+    if records.iter().any(|record| record.unknown_fields) || !provenance.unknown_rows.is_empty() {
+        return Err(AppError::invalid_transition(
+            ai_ex_domain::MEMORY_UNKNOWN_FIELDS,
+        ));
+    }
     if records.iter().any(|record| record.saved_entities_changed) {
         return Err(AppError::invalid_transition(
             ai_ex_domain::MEMORY_SAVED_ENTITIES_CHANGED,
@@ -24,7 +32,9 @@ impl MemoryStore {
             if matches!(intent, WriteIntent::Rewrite)
                 || self.inner.legacy_format.load(Ordering::Acquire)
             {
-                check_rewrite(&self.inner.records.read().await)?;
+                let records = self.inner.records.read().await;
+                let provenance = self.inner.provenance.read().await;
+                check_rewrite(&records, &provenance)?;
             }
             return Ok(());
         }
@@ -49,7 +59,7 @@ impl MemoryStore {
         })?;
         let refreshed = document::read(&self.inner.path).await?;
         if matches!(intent, WriteIntent::Rewrite) || refreshed.legacy {
-            check_rewrite(&refreshed.records)?;
+            check_rewrite(&refreshed.records, &refreshed.provenance)?;
         }
         let mut records = self.inner.records.write().await;
         let mut provenance = self.inner.provenance.write().await;
@@ -64,7 +74,9 @@ impl MemoryStore {
 
     /// Defense in depth for callers that serialize the complete shared store.
     pub(super) async fn check_shared_rewrite(&self) -> Result<(), AppError> {
-        check_rewrite(&self.inner.records.read().await)
+        let records = self.inner.records.read().await;
+        let provenance = self.inner.provenance.read().await;
+        check_rewrite(&records, &provenance)
     }
 
     pub async fn format_backup_path(&self) -> Option<PathBuf> {

@@ -194,7 +194,7 @@ impl MemoryStore {
                 .collect::<Vec<_>>();
             (records, document.provenance.for_profile(&profile))
         };
-        super::writer::check_rewrite(&records)?;
+        super::writer::check_rewrite(&records, &provenance)?;
         drop(lease);
         drop(_write);
         drop(profile);

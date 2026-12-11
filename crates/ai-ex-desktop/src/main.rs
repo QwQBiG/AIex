@@ -14,6 +14,7 @@ mod headless_snapshot;
 mod image_appearance;
 mod launch;
 mod memory_panel;
+mod memory_storage_panel;
 mod native_desktop_panel;
 mod native_onboarding;
 mod native_panel;

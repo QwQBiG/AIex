@@ -13,6 +13,7 @@ mod diagnostic_health;
 mod events;
 mod legacy_candidate;
 mod lifecycle;
+mod memory_storage_diagnostic;
 mod merge_candidate;
 mod native_desktop;
 mod native_desktop_port;
@@ -1547,6 +1548,7 @@ struct ServiceControl {
     legacy_candidates: Arc<legacy_candidate::LegacyCandidates>,
     merge_candidates: Arc<merge_candidate::MergeCandidates>,
     raw_backup_memory: MemoryStore,
+    memory_storage_diagnostic: memory_storage_diagnostic::MemoryStorageDiagnostic,
     raw_backups: Arc<raw_backup_control::RawBackups>,
     native: Option<Arc<NativeRuntime>>,
     native_desktop: Option<native_desktop::NativeDesktopHost>,
@@ -1578,6 +1580,16 @@ impl ControlBackend for ServiceControl {
             None
         };
         match command {
+            ControlCommand::CheckMemoryStorage { instance_id } => {
+                if instance_id.is_nil() || self.events.current().instance_id != Some(instance_id) {
+                    return Err(AppError::invalid_transition("service instance changed"));
+                }
+                let observation = self.memory_storage_diagnostic.inspect(instance_id).await?;
+                if self.events.current().instance_id != Some(instance_id) {
+                    return Err(AppError::invalid_transition("service instance changed"));
+                }
+                Ok(ControlPayload::MemoryStorage(observation))
+            }
             ControlCommand::MemoryInspectionContext => self.memory_inspection_context().await,
             ControlCommand::InspectMemoryBackup {
                 instance_id,
@@ -2020,6 +2032,10 @@ async fn spawn_control(
     let backend = Arc::new(ServiceControl {
         runtime,
         raw_backup_memory,
+        memory_storage_diagnostic: memory_storage_diagnostic::MemoryStorageDiagnostic::new(
+            config.memory.enabled,
+            PathBuf::from(&config.memory.path),
+        ),
         raw_backups: Arc::clone(&raw_backups),
         events,
         safety,

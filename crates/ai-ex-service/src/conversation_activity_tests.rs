@@ -129,6 +129,10 @@ async fn speech_split_control_checks_instance_and_reports_actual_state() {
         legacy_candidates: Arc::default(),
         merge_candidates: Arc::default(),
         raw_backup_memory: MemoryStore::disabled(),
+        memory_storage_diagnostic: crate::memory_storage_diagnostic::MemoryStorageDiagnostic::new(
+            false,
+            Default::default(),
+        ),
         raw_backups: Arc::default(),
         stage: ai_ex_core::StageJournal::new(8),
         automation: host.clone(),
@@ -205,6 +209,10 @@ async fn backup_inspection_rejects_results_after_persona_changes_back() {
         legacy_candidates: Arc::default(),
         merge_candidates: Arc::default(),
         raw_backup_memory: MemoryStore::disabled(),
+        memory_storage_diagnostic: crate::memory_storage_diagnostic::MemoryStorageDiagnostic::new(
+            false,
+            Default::default(),
+        ),
         raw_backups: Arc::default(),
         stage: ai_ex_core::StageJournal::new(8),
         automation: host.clone(),
@@ -391,6 +399,10 @@ async fn superseded_preview_cannot_interrupt_a_newer_conversation() {
         legacy_candidates: Arc::default(),
         merge_candidates: Arc::default(),
         raw_backup_memory: MemoryStore::disabled(),
+        memory_storage_diagnostic: crate::memory_storage_diagnostic::MemoryStorageDiagnostic::new(
+            false,
+            Default::default(),
+        ),
         raw_backups: Arc::default(),
         stage: ai_ex_core::StageJournal::new(8),
         automation: host.clone(),

@@ -5,6 +5,7 @@ use std::fs::OpenOptions;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
@@ -20,6 +21,7 @@ struct ExecutionPlan {
     target: PathBuf,
     incremental: String,
     jobs: u64,
+    minimum_free_bytes: u64,
     commands: Vec<TaskCommand>,
 }
 
@@ -97,6 +99,10 @@ fn parse_plan(root: &Path, plan: &Value) -> Result<ExecutionPlan, String> {
         .as_u64()
         .filter(|jobs| (1..=16).contains(jobs))
         .ok_or("Invalid jobs")?;
+    let minimum_free_bytes = plan["minimum_free_bytes"]
+        .as_u64()
+        .filter(|bytes| *bytes > 0)
+        .ok_or("Invalid disk space threshold")?;
     let commands = plan["commands"]
         .as_array()
         .ok_or("Missing commands")?
@@ -134,6 +140,7 @@ fn parse_plan(root: &Path, plan: &Value) -> Result<ExecutionPlan, String> {
         target: expected,
         incremental: incremental.into(),
         jobs,
+        minimum_free_bytes,
         commands,
     })
 }
@@ -141,13 +148,51 @@ fn parse_plan(root: &Path, plan: &Value) -> Result<ExecutionPlan, String> {
 /// Executes an already prepared plan. Creating this plan itself has no side effects.
 pub(crate) fn run(root: &Path, report: &Value) -> Result<Outcome, String> {
     run_with(root, report, |plan, command| {
-        let status = child_command(plan, command, std::ffi::OsStr::new("cargo"))
-            .status()
-            .map_err(|e| format!("cannot start Cargo: {e}"))?;
-        status
-            .code()
-            .ok_or_else(|| "Cargo terminated without an exit code".into())
+        let mut cargo = child_command(plan, command, std::ffi::OsStr::new("cargo"));
+        run_checked(&mut cargo, Duration::from_secs(2), || {
+            let free = ai_ex_platform_windows::available_disk_space(&plan.target)
+                .map_err(|error| format!("Cannot query build disk space: {error}"))?;
+            crate::dev_plan::check_space(free, plan.minimum_free_bytes)
+        })
     })
+}
+
+fn run_checked(
+    command: &mut Command,
+    interval: Duration,
+    mut check_space: impl FnMut() -> Result<(), String>,
+) -> Result<i32, String> {
+    check_space()?;
+    let mut child = command
+        .spawn()
+        .map_err(|e| format!("cannot start Cargo: {e}"))?;
+    let mut checked = Instant::now();
+    loop {
+        let result = match child.try_wait() {
+            Ok(Some(status)) => {
+                return status
+                    .code()
+                    .ok_or_else(|| "Cargo terminated without an exit code".into());
+            }
+            Ok(None) if checked.elapsed() >= interval => {
+                checked = Instant::now();
+                check_space()
+            }
+            Ok(None) => Ok(()),
+            Err(error) => Err(format!("cannot wait for Cargo: {error}")),
+        };
+        if let Err(error) = result {
+            // Never look up processes by name or PID. Only stop our direct child.
+            child
+                .kill()
+                .map_err(|e| format!("{error}. Cannot stop Cargo: {e}"))?;
+            child
+                .wait()
+                .map_err(|e| format!("{error}. Cannot wait for Cargo: {e}"))?;
+            return Err(error);
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
 }
 
 fn child_command(

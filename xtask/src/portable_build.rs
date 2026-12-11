@@ -18,8 +18,8 @@ struct Options {
 fn parse(arguments: &[OsString]) -> Result<Options, String> {
     let mut project = None;
     let mut output = None;
-    let mut jobs = 2;
-    let mut minimum_free_gib = 10;
+    let mut jobs = crate::dev_plan::DEFAULT_JOBS;
+    let mut minimum_free_gib = crate::dev_plan::DEFAULT_MINIMUM_FREE_GIB;
     let mut offline = false;
     let mut skip_build = false;
     let mut seen = BTreeSet::new();

@@ -11,9 +11,6 @@ mod rust_command_gate;
 type Result<T> = std::result::Result<T, String>;
 
 pub fn check(project: &Path, distribution: &Path) -> Result<(Value, bool)> {
-    let project = project
-        .canonicalize()
-        .map_err(|e| format!("project: {e}"))?;
     let distribution_metadata =
         fs::symlink_metadata(distribution).map_err(|e| format!("distribution: {e}"))?;
     if is_link_or_reparse(&distribution_metadata) {
@@ -26,6 +23,50 @@ pub fn check(project: &Path, distribution: &Path) -> Result<(Value, bool)> {
         return Err("distribution must be an extracted directory".into());
     }
     validate_required_files(&distribution)?;
+    let (source_files, mut issues) = inspect_sources(project)?;
+    let mut distribution_files = 0;
+    scan_distribution(
+        &distribution,
+        &distribution,
+        &mut distribution_files,
+        &mut issues,
+    )?;
+    if distribution_files == 0 {
+        return Err("distribution directory is empty".into());
+    }
+    let passed = issues.is_empty();
+    Ok((
+        json!({
+            "status": if passed { "passed" } else { "failed" },
+            "source_files_checked": source_files,
+            "distribution_files_checked": distribution_files,
+            "issues": issues,
+            "scope": "tracked files, Cargo manifests and locks, literal Rust launches, script commands and common file-header shebangs, extracted distribution filenames, script commands and static PE imports including renamed files",
+            "limitations": "nested archives are not inspected; unrecognized or renamed archives may not be detected. Cross-file import aliases, dynamic or macro-generated commands, runtime library loading, embedded interpreters, remote services, and concurrent file changes are not inspected"
+        }),
+        passed,
+    ))
+}
+
+pub fn check_source(project: &Path) -> Result<(Value, bool)> {
+    let (source_files, issues) = inspect_sources(project)?;
+    let passed = issues.is_empty();
+    Ok((
+        json!({
+            "status": if passed { "passed_for_scope" } else { "failed" },
+            "source_files_checked": source_files,
+            "issues": issues,
+            "scope": "Git-tracked paths and working files, Cargo manifests and locks, explicit Rust launches, script commands and shebangs",
+            "limitations": "does not inspect untracked files, distributions, runtime archives, indirect commands or dynamic loading"
+        }),
+        passed,
+    ))
+}
+
+fn inspect_sources(project: &Path) -> Result<(usize, Vec<Value>)> {
+    let project = project
+        .canonicalize()
+        .map_err(|e| format!("project: {e}"))?;
     let root = Command::new("git")
         .args([
             "-C",
@@ -100,28 +141,10 @@ pub fn check(project: &Path, distribution: &Path) -> Result<(Value, bool)> {
             check_rust(&source, &mut issues, relative)?;
         }
     }
-    let mut distribution_files = 0;
-    scan_distribution(
-        &distribution,
-        &distribution,
-        &mut distribution_files,
-        &mut issues,
-    )?;
-    if distribution_files == 0 {
-        return Err("distribution directory is empty".into());
+    if source_files == 0 {
+        return Err("repository has no tracked files".into());
     }
-    let passed = issues.is_empty();
-    Ok((
-        json!({
-            "status": if passed { "passed" } else { "failed" },
-            "source_files_checked": source_files,
-            "distribution_files_checked": distribution_files,
-            "issues": issues,
-            "scope": "tracked files, Cargo manifests and locks, literal Rust launches, script commands and common file-header shebangs, extracted distribution filenames, script commands and static PE imports including renamed files",
-            "limitations": "nested archives are not inspected; unrecognized or renamed archives may not be detected. Cross-file import aliases, dynamic or macro-generated commands, runtime library loading, embedded interpreters, remote services, and concurrent file changes are not inspected"
-        }),
-        passed,
-    ))
+    Ok((source_files, issues))
 }
 
 fn validate_required_files(distribution: &Path) -> Result<()> {

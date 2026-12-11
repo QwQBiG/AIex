@@ -14,9 +14,10 @@ use std::time::Duration;
 use ai_ex_control::{LegacyMemoryBackupInspection, MemoryMergeConflict, MemoryMergeSummary};
 use ai_ex_domain::AppError;
 use ai_ex_memory::BackupInspection;
+use asyncband::semaphore::Semaphore;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::{Child, Command};
-use tokio::sync::{Semaphore, oneshot, watch};
+use tokio::sync::{oneshot, watch};
 
 #[cfg(test)]
 use crate::backup_inspection_worker::Request;
@@ -154,8 +155,8 @@ impl BackupInspector {
             .inner
             .slots
             .clone()
-            .try_acquire_owned()
-            .map_err(|_| AppError::unavailable("backup inspection is busy"))?;
+            .try_acquire_owned(1)
+            .ok_or_else(|| AppError::unavailable("backup inspection is busy"))?;
         if self.inner.closed.load(Ordering::Acquire) || self.inner.poisoned.load(Ordering::Acquire)
         {
             return Err(unavailable());
@@ -183,9 +184,8 @@ impl BackupInspector {
     pub(crate) async fn shutdown(&self) -> Result<(), AppError> {
         self.inner.closed.store(true, Ordering::Release);
         self.inner.stopping.send_replace(true);
-        let permit = tokio::time::timeout(REAP_TIMEOUT + REAP_TIMEOUT, self.inner.slots.acquire())
+        let permit = tokio::time::timeout(REAP_TIMEOUT + REAP_TIMEOUT, self.inner.slots.acquire(1))
             .await
-            .map_err(|_| unavailable())?
             .map_err(|_| unavailable())?;
         drop(permit);
         if self.inner.poisoned.load(Ordering::Acquire) {

@@ -8,6 +8,8 @@ fn options(values: &[&str]) -> Result<Options, String> {
 
 #[test]
 fn parses_packaging_options_and_rejects_invalid_values() {
+    let defaults = options(&["--project", ".", "--output", "out"]).unwrap();
+    assert_eq!((defaults.jobs, defaults.minimum_free_gib), (1, 30));
     let result = options(&[
         "--project",
         "项目 空格",

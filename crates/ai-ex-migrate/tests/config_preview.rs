@@ -75,7 +75,12 @@ fn nested_legacy_preview_keeps_old_precedence_without_writing_files() {
     let dir = std::env::temp_dir().join(format!("aiex-nested-preview-{}", uuid::Uuid::new_v4()));
     fs::create_dir(&dir).unwrap();
     let input = dir.join("旧配置.json");
-    let source = br#"{"ollama":{"base_url":"http://127.0.0.1:11555","model":"nested"},"vts":{"port":9001},"ollama_model":"ignored","vts_port":"ignored-invalid-value"}"#;
+    let source = br#"{
+        "ollama":{"base_url":"http://127.0.0.1:11555","model":"nested"},
+        "vts":{"port":9001},"ollama_model":"ignored","vts_port":"ignored-invalid-value",
+        "performance":{"enable_streaming":true,"enable_sentence_chunking":true},
+        "ux":{"aggressive_split":true,"aggressive_min_length":24}
+    }"#;
     fs::write(&input, source).unwrap();
     let result = Command::new(env!("CARGO_BIN_EXE_ai-ex-migrate"))
         .current_dir(&dir)
@@ -86,7 +91,12 @@ fn nested_legacy_preview_keeps_old_precedence_without_writing_files() {
     let config: toml::Value = toml::from_str(std::str::from_utf8(&result.stdout).unwrap()).unwrap();
     assert_eq!(config["ollama"]["model"].as_str(), Some("nested"));
     assert_eq!(config["vts"]["port"].as_integer(), Some(9001));
+    let policy = &config["conversation"];
+    assert_eq!(policy["soft_split_enabled"].as_bool(), Some(true));
+    assert_eq!(policy["soft_split_min_chars"].as_integer(), Some(24));
     let warnings = String::from_utf8(result.stderr).unwrap();
+    assert!(!warnings.contains("aggressive_"));
+    assert!(!warnings.contains("performance."));
     assert!(warnings.contains("ollama_model"));
     assert!(warnings.contains("vts_port"));
     assert!(!warnings.contains("ignored-invalid-value"));
