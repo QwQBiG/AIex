@@ -12,7 +12,8 @@ mod speech_cleanup_tests;
 mod tests;
 
 pub use migration::{
-    LegacyReferenceCandidate, NativeMigrationNotice, NativeMigrationPreview, preview_legacy_file,
+    LegacyReferenceCandidate, LegacyVoiceFields, NativeMigrationNotice, NativeMigrationPreview,
+    preview_legacy_file,
 };
 pub use storage::{NativeStorage, ResolvedNativeStorage};
 pub use store::{NativeConfigStore, NativeConfigUpdate};

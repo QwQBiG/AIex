@@ -26,6 +26,35 @@ pub struct LegacyReferenceCandidate {
     pub reference_language: Option<VoiceLanguage>,
 }
 
+/// Both legacy JSON layouts keep voice settings at the document root.
+/// Only the three fields needed for the local draft are retained.
+#[derive(Deserialize)]
+pub struct LegacyVoiceFields {
+    sovits_ref_audio_path: Option<String>,
+    sovits_prompt_text: Option<String>,
+    sovits_prompt_lang: Option<String>,
+}
+
+impl LegacyVoiceFields {
+    pub fn into_candidate(self, directory: &Path) -> Option<LegacyReferenceCandidate> {
+        let audio = self.sovits_ref_audio_path?;
+        let transcript = self.sovits_prompt_text?;
+        if audio.trim().is_empty() || transcript.trim().is_empty() {
+            return None;
+        }
+        let reference_language = match self.sovits_prompt_lang.as_deref() {
+            Some("zh") => Some(VoiceLanguage::Zh),
+            Some("en") => Some(VoiceLanguage::En),
+            _ => None,
+        };
+        Some(LegacyReferenceCandidate {
+            source: directory.join(audio),
+            transcript,
+            reference_language,
+        })
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NativeMigrationNotice {
@@ -69,31 +98,18 @@ pub fn preview_legacy_file(path: impl AsRef<Path>) -> Result<NativeMigrationPrev
     if previous.duplex.enabled {
         notices.push(NativeMigrationNotice::MicrophoneRequiresExplicitOptIn);
     }
-    let reference_candidate = if !previous.tts.ref_audio_path.trim().is_empty()
-        && !previous.tts.prompt_text.trim().is_empty()
-    {
+    let reference_candidate = LegacyVoiceFields {
+        sovits_ref_audio_path: Some(previous.tts.ref_audio_path),
+        sovits_prompt_text: Some(previous.tts.prompt_text),
+        sovits_prompt_lang: Some(previous.tts.prompt_lang),
+    }
+    .into_candidate(parent);
+    if let Some(candidate) = &reference_candidate {
         notices.push(NativeMigrationNotice::LegacyReferenceRequiresImport);
-        let language = match previous.tts.prompt_lang.as_str() {
-            "zh" => Some(VoiceLanguage::Zh),
-            "en" => Some(VoiceLanguage::En),
-            _ => None,
-        };
-        if language.is_none() {
+        if candidate.reference_language.is_none() {
             notices.push(NativeMigrationNotice::LegacyReferenceLanguageRequiresSelection);
         }
-        let source = PathBuf::from(&previous.tts.ref_audio_path);
-        Some(LegacyReferenceCandidate {
-            source: if source.is_absolute() {
-                source
-            } else {
-                parent.join(source)
-            },
-            transcript: previous.tts.prompt_text.clone(),
-            reference_language: language,
-        })
-    } else {
-        None
-    };
+    }
     Ok(NativeMigrationPreview {
         destination: parent.join(NATIVE_CONFIG_FILENAME),
         legacy_config_path: path,

@@ -174,7 +174,7 @@ impl NativePanel {
                 .find(|package| package.id == *id)
                 .map_or_else(|| id.clone(), |package| package.name.clone()),
             DropTarget::ReferenceWav => "参考音频".to_owned(),
-            DropTarget::LegacyConfig => "旧版 TOML 配置".to_owned(),
+            DropTarget::LegacyConfig => "旧版 JSON / TOML 配置".to_owned(),
         };
         ui.horizontal_wrapped(|ui| {
             ui.strong(format!("等待拖入：{name}"));

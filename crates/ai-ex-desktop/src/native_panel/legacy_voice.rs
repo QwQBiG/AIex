@@ -1,11 +1,45 @@
-use ai_ex_config::native::{VoiceLanguage, preview_legacy_file};
+use std::io::Read;
+use std::path::Path;
+
+use ai_ex_config::native::{
+    LegacyReferenceCandidate, LegacyVoiceFields, VoiceLanguage, preview_legacy_file,
+};
 use eframe::egui;
 
 use super::{DropTarget, NativePanel};
 
+fn read_reference(path: &Path) -> Result<Option<LegacyReferenceCandidate>, &'static str> {
+    const INVALID: &str = "无法读取旧配置，请核对文件格式、大小和配置项。";
+    let path = std::path::absolute(path).map_err(|_| INVALID)?;
+    let extension = path.extension().ok_or(INVALID)?;
+    if !path.is_file() {
+        return Err(INVALID);
+    }
+    if extension.eq_ignore_ascii_case("toml") {
+        return preview_legacy_file(path)
+            .map(|preview| preview.reference_candidate)
+            .map_err(|_| INVALID);
+    }
+    if !extension.eq_ignore_ascii_case("json") {
+        return Err("请选择旧版 JSON 或 TOML 配置。");
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(&path)
+        .and_then(|file| {
+            file.take(ai_ex_config::MAX_CONFIG_BYTES as u64 + 1)
+                .read_to_end(&mut bytes)
+        })
+        .map_err(|_| INVALID)?;
+    if bytes.len() > ai_ex_config::MAX_CONFIG_BYTES || !bytes.trim_ascii_start().starts_with(b"{") {
+        return Err(INVALID);
+    }
+    let fields: LegacyVoiceFields = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
+    Ok(fields.into_candidate(path.parent().ok_or(INVALID)?))
+}
+
 impl NativePanel {
     pub(super) fn legacy_voice_controls(&mut self, ui: &mut egui::Ui) {
-        ui.collapsing("从旧版 TOML 读取声音草稿", |ui| {
+        ui.collapsing("从旧版 JSON / TOML 读取声音草稿", |ui| {
             ui.weak("只读取参考录音路径、对应文字和语言。相对路径以旧配置目录为准。");
             ui.add(
                 egui::TextEdit::singleline(&mut self.legacy_voice_config)
@@ -39,6 +73,7 @@ impl NativePanel {
             && !self.has_pending()
             && self.voice_imports.is_empty()
             && self.completed_voice_import.is_none()
+            && !self.waiting_for_drop()
             && !self.uncertain
     }
 
@@ -47,18 +82,10 @@ impl NativePanel {
             return "请先处理当前声音草稿或等待导入结果。";
         }
         let path = std::path::Path::new(self.legacy_voice_config.trim().trim_matches('"'));
-        if !path
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("toml"))
-            || !path.is_file()
-        {
-            return "请选择一个可读取的旧版 TOML 文件。";
-        }
-        let Ok(preview) = preview_legacy_file(path) else {
-            return "无法读取旧配置，请核对文件格式和配置项。";
-        };
-        let Some(candidate) = preview.reference_candidate else {
-            return "旧配置没有同时填写参考录音和对应文字。";
+        let candidate = match read_reference(path) {
+            Ok(Some(candidate)) => candidate,
+            Ok(None) => return "旧配置没有同时填写参考录音和对应文字。",
+            Err(message) => return message,
         };
         let Some(source) = candidate.source.to_str() else {
             return "录音路径无法显示，请手动填写。";
@@ -80,6 +107,57 @@ impl NativePanel {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn legacy_json_voice_reads_only_draft_fields_and_rejects_ambiguous_input() {
+        let root = std::env::temp_dir().join(format!("voice-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        let file = root.join("旧 配置.JSON");
+        let original = r#"{
+            "ollama": {"model":"other"},
+            "sovits_ref_audio_path":"录音目录/声音.wav",
+            "sovits_prompt_text":"合成的示例文本",
+            "sovits_prompt_lang":"zh",
+            "unrelated_secret":"never-display"
+        }"#;
+        fs::write(&file, original).unwrap();
+        let mut panel = NativePanel {
+            legacy_voice_config: file.to_str().unwrap().into(),
+            ..Default::default()
+        };
+        panel.arm_drop(DropTarget::LegacyConfig);
+        assert!(!panel.can_fill_reference());
+        panel.cancel_drop();
+        let message = panel.fill_reference();
+        assert!(!message.contains("never-display"));
+        assert_eq!(panel.reference_text, "合成的示例文本");
+        assert_eq!(
+            Path::new(&panel.reference_path),
+            root.join("录音目录/声音.wav")
+        );
+        assert!(!panel.reference_english && !panel.reference_needs_language);
+        assert!(panel.pending.is_empty());
+        assert_eq!(fs::read_to_string(&file).unwrap(), original);
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+        for invalid in [
+            r#"{"sovits_prompt_text":"a","sovits_prompt_text":"b"}"#,
+            r#"["a.wav", "text", "en"]"#,
+            r#"{"sovits_ref_audio_path":55}"#,
+        ] {
+            fs::write(&file, invalid).unwrap();
+            assert!(read_reference(&file).is_err());
+        }
+        fs::write(&file, r#"{"sovits_ref_audio_path":"audio.wav"}"#).unwrap();
+        assert!(read_reference(&file).unwrap().is_none());
+        fs::write(
+            &file,
+            format!("{}{}", original, " ".repeat(ai_ex_config::MAX_CONFIG_BYTES)),
+        )
+        .unwrap();
+        assert!(read_reference(&file).is_err());
+        fs::remove_file(file).unwrap();
+        fs::remove_dir(root).unwrap();
+    }
 
     #[test]
     fn legacy_voice_only_fills_an_empty_draft_and_never_imports() {
