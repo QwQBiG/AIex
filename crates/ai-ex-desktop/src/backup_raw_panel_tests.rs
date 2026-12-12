@@ -101,8 +101,8 @@ fn confirmation_is_required_and_unknown_preserves_original_operation() {
 fn stale_plans_are_discarded_and_submitted_operations_survive_role_changes() {
     let (mut panel, instance) = ready();
     prepare(&mut panel, instance);
-    panel.raw.plan.as_mut().unwrap().expires_at = Instant::now() - Duration::from_secs(1);
-    assert!(panel.confirm_raw().is_none());
+    let expiry = panel.raw.plan.as_ref().unwrap().expires_at;
+    assert!(panel.confirm_raw_at(expiry).is_none());
     prepare(&mut panel, instance);
     panel.synchronize(Some(instance), "person-two", 2, true);
     assert!(panel.confirm_raw().is_none());
@@ -253,10 +253,10 @@ fn plan_lifetime_includes_time_spent_waiting_for_response() {
     let ControlCommand::PrepareRawMemoryBackup { operation_id, .. } = cmd else {
         panic!("prepare")
     };
-    let Some(Pending::RawPrepare { requested_at, .. }) = &mut panel.pending else {
+    let Some(Pending::RawPrepare { requested_at, .. }) = &panel.pending else {
         panic!("pending")
     };
-    *requested_at = Instant::now() - Duration::from_secs(301);
+    let deadline = *requested_at + Duration::from_secs(300);
     let output = std::env::temp_dir()
         .join("synthetic-raw-backup.jsonl")
         .to_str()
@@ -272,6 +272,8 @@ fn plan_lifetime_includes_time_spent_waiting_for_response() {
             output: SensitivePath::new(output),
         }),
     );
-    assert!(panel.confirm_raw().is_none());
+    assert_eq!(panel.raw.plan.as_ref().unwrap().expires_at, deadline);
+    let delayed = deadline + Duration::from_secs(1);
+    assert!(panel.confirm_raw_at(delayed).is_none());
     assert!(!panel.raw_unresolved());
 }

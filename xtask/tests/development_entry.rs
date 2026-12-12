@@ -39,7 +39,15 @@ mod windows {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        env::temp_dir().join(format!("dev entry 中文 {}-{nonce}", std::process::id()))
+        // Hosted Windows runners may supply an 8.3 alias in TEMP. PowerShell
+        // expands it for PSScriptRoot, so give both launchers the long spelling.
+        let temp = env::temp_dir().canonicalize().unwrap();
+        let path = temp.to_str().unwrap();
+        let path = path
+            .strip_prefix(r"\\?\")
+            .filter(|path| path.as_bytes().get(1) == Some(&b':'))
+            .unwrap_or(path);
+        Path::new(path).join(format!("dev entry 中文 {}-{nonce}", std::process::id()))
     }
 
     pub(super) fn fake_bootstrap() -> i32 {

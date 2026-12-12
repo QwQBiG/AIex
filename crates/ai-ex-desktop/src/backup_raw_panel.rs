@@ -80,13 +80,17 @@ impl BackupInspectionPanel {
     }
 
     fn confirm_raw(&mut self) -> Option<WorkerCommand> {
+        self.confirm_raw_at(Instant::now())
+    }
+
+    fn confirm_raw_at(&mut self, now: Instant) -> Option<WorkerCommand> {
         let plan = self.raw.plan.take()?;
         if !self.ready
             || self.pending.is_some()
             || self.waiting_for_drop
             || self.raw.tracked.is_some()
             || self.instance != Some(plan.instance)
-            || Instant::now() >= plan.expires_at
+            || now >= plan.expires_at
         {
             self.raw.feedback = Some("准备信息已失效，请重新准备。");
             return None;
