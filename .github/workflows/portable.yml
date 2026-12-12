@@ -42,9 +42,22 @@ jobs:
           if ($LASTEXITCODE) { throw 'Image pull failed' }
           $probe = @'
           $ErrorActionPreference = 'Stop'
-          if (Test-Path -LiteralPath 'HKLM:\SOFTWARE\Python\PythonCore') { throw 'Unexpected registration' }
-          where.exe /R C:\ *ython*.exe *ython*.dll
-          if ($LASTEXITCODE -ne 1) { throw 'Unexpected interpreter or inventory error' }
+          foreach ($key in 'HKLM:\SOFTWARE\Python\PythonCore','HKLM:\SOFTWARE\WOW6432Node\Python\PythonCore','HKCU:\SOFTWARE\Python\PythonCore') {
+            if (Test-Path -LiteralPath $key) { throw 'Unexpected registration' }
+          }
+          # This exact Store shortcut ships in the pinned OS image.
+          $shortcut = 'C:\Program Files\WindowsApps\Microsoft.DesktopAppInstaller_1.21.10121.0_x64__8wekyb3d8bbwe\AppInstallerPythonRedirector.exe'
+          $paths = @(& where.exe /R C:\ *ython*.exe *ython*.dll)
+          if ($LASTEXITCODE -ne 0 -or $paths -notcontains $shortcut) { throw 'Incomplete OS inventory' }
+          foreach ($path in $paths) {
+            if ($path -ne $shortcut) { throw "Unexpected interpreter or runtime: $path" }
+          }
+          foreach ($mount in 'C:\rust','C:\vc','C:\compiler-crt','C:\sdk-bin','C:\sdk-lib','C:\sdk-include','C:\job') {
+            if (Test-Path -LiteralPath $mount) {
+              & where.exe /R $mount *ython*.exe *ython*.dll
+              if ($LASTEXITCODE -ne 1) { throw "Unexpected runtime or inspection error in $mount" }
+            }
+          }
           [Environment]::OSVersion.VersionString
           exit 0
           '@
@@ -87,17 +100,24 @@ jobs:
             Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1).Name
           if (!$sdk) { throw 'Missing x64 SDK' }
           "Rust 1.96.0, MSVC $vcVersion, Windows SDK $sdk"
+          $redist = Get-ChildItem -LiteralPath (Join-Path $vs 'VC\Redist\MSVC') -Directory |
+            Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } |
+            Sort-Object { [version]$_.Name } -Descending |
+            ForEach-Object { Get-ChildItem -LiteralPath (Join-Path $_.FullName 'x64') -Directory -Filter 'Microsoft.VC*.CRT' } |
+            Select-Object -First 1
+          if (!$redist) { throw 'Missing compiler runtime' }
           $options = @(
             'run','--rm','--isolation','process','--network','none',
             '-v',"${root}:C:\job",'-v',"$($out.FullName):C:\out",
             '-v',"${rust}:C:\rust:ro",'-v',"${vc}:C:\vc:ro",
+            '-v',"$($redist.FullName):C:\compiler-crt:ro",
             '-v',"$kits\bin\$sdk\x64:C:\sdk-bin:ro",'-v',"$kits\Lib\${sdk}:C:\sdk-lib:ro",
             '-v',"$kits\Include\${sdk}:C:\sdk-include:ro",
             '-w','C:\job\src','-e','CARGO_HOME=C:\job\cargo','-e','CARGO_NET_OFFLINE=true',
             '-e','CARGO_BUILD_JOBS=4','-e','CARGO_INCREMENTAL=0','-e','VSCMD_ARG_TGT_ARCH=x64',
             '-e','RUSTFLAGS=-C target-feature=+crt-static',
             '-e','CC=cl.exe','-e','CXX=cl.exe','-e','AR=lib.exe',
-            '-e',"PATH=C:\rust\bin;C:\vc\bin\Hostx64\x64;C:\sdk-bin;C:\Windows\System32;C:\Windows",
+            '-e',"PATH=C:\rust\bin;C:\vc\bin\Hostx64\x64;C:\sdk-bin;C:\compiler-crt;C:\Windows\System32;C:\Windows",
             '-e',"LIB=C:\vc\lib\x64;C:\sdk-lib\um\x64;C:\sdk-lib\ucrt\x64",
             '-e',"INCLUDE=C:\vc\include;C:\sdk-include\um;C:\sdk-include\shared;C:\sdk-include\ucrt",
             $env:BASE_IMAGE
