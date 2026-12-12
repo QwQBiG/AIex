@@ -6,7 +6,7 @@
 
 ```text
 Cargo.toml / Cargo.lock        核心 workspace 与固定依赖
-xtask/                       架构检查、模型验证、耗时汇总、打包与分发检查
+xtask/                       开发构建、缓存维护、架构检查、模型验证、打包与分发检查
 crates/
   ai-ex-domain/               领域类型与错误
   ai-ex-core/                 会话编排、端口与取消边界

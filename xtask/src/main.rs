@@ -1,7 +1,6 @@
 #![forbid(unsafe_code)]
 
 mod architecture;
-mod build_cache_inventory;
 mod bundle;
 mod bundle_io;
 #[cfg(test)]
@@ -9,8 +8,6 @@ mod bundle_tests;
 mod bundle_zip;
 mod catalog_build;
 mod control_token;
-mod dev_plan;
-mod dev_run;
 mod native;
 mod native_timings;
 mod pe_imports;
@@ -43,9 +40,8 @@ async fn main() -> ExitCode {
         [command, probe] if command == "architecture" && probe == "--probe-violation" => {
             architecture::check(true)
         }
-        [command, options @ ..] if command == "cache-inventory" => {
-            command_paths(options, &["--project"])
-                .and_then(|paths| build_cache_inventory::inspect(&paths[0]))
+        [command, ..] if command == "cache-inventory" || command == "cache-clean" => {
+            xtask::cache_command(&arguments)
         }
         [command, options @ ..] if command == "control-token" => {
             let force_count = options.iter().filter(|option| *option == "--force").count();
@@ -58,7 +54,7 @@ async fn main() -> ExitCode {
             }
         }
         [command, options @ ..] if command == "dev-plan" => {
-            dev_plan::prepare(options).map(|(_, report)| (report, true))
+            xtask::preview(options)
         }
         [command, options @ ..] if command == "portable-build" => {
             portable_build::execute(options)
@@ -113,7 +109,7 @@ async fn main() -> ExitCode {
             command_paths(options, &["--catalog", "--archive"])
                 .and_then(|paths| runtime_python_gate::check(&paths[0], &paths[1]))
         }
-        _ => Err("usage: cargo xtask architecture [--probe-violation] | dev-plan --project <directory> [options] | dev --project <directory> [options] | cache-inventory --project <directory> | control-token --path <file> [--force] | portable-inspect <archive.zip> | portable-verify --archive <zip> --evidence-directory <directory> | portable --project <directory> --output <directory> [--offline] | portable-build --project <directory> --output <directory> [--offline] [--skip-build] [--jobs N] [--minimum-free-gib N] | zero-python-source --project <directory> | zero-python --project <directory> --distribution <extracted-directory> | zero-python-runtime --catalog <json> --archive <zip> | native-verify <manifest.json> <directory> | native-probe <spec.json> | native-timings <report.json>... | native-bundle --spec <input.json> --output <new.zip> --manifest <new.json> | native-catalog --distribution <directory> --runtime-manifest <json> --runtime-zip <zip> --output <new.json> | native-sources --spec <input.json> --output <new.zip>".into()),
+        _ => Err("usage: cargo xtask architecture [--probe-violation] | dev-plan --project <directory> [options] | dev --project <directory> [options] | cache-inventory --project <directory> | cache-clean --project <directory> --apply | control-token --path <file> [--force] | portable-inspect <archive.zip> | portable-verify --archive <zip> --evidence-directory <directory> | portable --project <directory> --output <directory> [--offline] | portable-build --project <directory> --output <directory> [--offline] [--skip-build] [--jobs N] [--minimum-free-gib N] | zero-python-source --project <directory> | zero-python --project <directory> --distribution <extracted-directory> | zero-python-runtime --catalog <json> --archive <zip> | native-verify <manifest.json> <directory> | native-probe <spec.json> | native-timings <report.json>... | native-bundle --spec <input.json> --output <new.zip> --manifest <new.json> | native-catalog --distribution <directory> --runtime-manifest <json> --runtime-zip <zip> --output <new.json> | native-sources --spec <input.json> --output <new.zip>".into()),
     };
     let (report, passed) = match result {
         Ok(result) => result,
@@ -134,10 +130,7 @@ async fn main() -> ExitCode {
 }
 
 fn run_development(options: &[OsString]) -> ExitCode {
-    let result = dev_plan::prepare(options).and_then(|(root, report)| {
-        dev_run::ensure_not_running_from_build_output(&root)?;
-        dev_run::run(&root, &report)
-    });
+    let result = xtask::develop(options);
     let (report, exit_code) = match result {
         Ok(outcome) => (
             json!({"status": if outcome.exit_code == 0 { "passed" } else { "failed" }, "completed": outcome.completed, "failed_step": outcome.failed_step, "exit_code": outcome.exit_code}),

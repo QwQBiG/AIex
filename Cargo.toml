@@ -68,3 +68,9 @@ unused_must_use = "deny"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+
+# A running Windows executable cannot be replaced by its own workspace build.
+[profile.devtools]
+inherits = "dev"
+debug = 0
+incremental = false

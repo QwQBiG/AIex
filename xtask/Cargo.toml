@@ -5,22 +5,45 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
+default-run = "xtask"
+
+[[bin]]
+name = "xtask"
+path = "src/main.rs"
+required-features = ["distribution"]
+
+[[bin]]
+name = "ai-ex-dev"
+path = "src/dev_main.rs"
+
+[[test]]
+name = "development_entry"
+path = "tests/development_entry.rs"
+harness = false
+
+[features]
+default = ["distribution"]
+distribution = [
+    "dep:ai-ex-inference", "dep:ai-ex-model-catalog", "dep:ai-ex-model-manager",
+    "dep:ai-ex-ollama", "dep:base64", "dep:object", "dep:ring", "dep:serde",
+    "dep:syn", "dep:tokio", "dep:toml", "dep:zip",
+]
 
 [dependencies]
-ai-ex-inference = { path = "../crates/ai-ex-inference" }
-ai-ex-model-catalog = { path = "../crates/ai-ex-model-catalog" }
-ai-ex-model-manager = { path = "../crates/ai-ex-model-manager" }
-ai-ex-ollama = { path = "../crates/ai-ex-ollama" }
+ai-ex-inference = { path = "../crates/ai-ex-inference", optional = true }
+ai-ex-model-catalog = { path = "../crates/ai-ex-model-catalog", optional = true }
+ai-ex-model-manager = { path = "../crates/ai-ex-model-manager", optional = true }
+ai-ex-ollama = { path = "../crates/ai-ex-ollama", optional = true }
 ai-ex-platform-windows = { path = "../crates/ai-ex-platform-windows" }
-base64 = "=0.22.1"
-object = { version = "=0.37.3", default-features = false, features = ["read_core", "pe", "std", "unaligned"] }
-ring = "0.17.14"
-serde.workspace = true
+base64 = { version = "=0.22.1", optional = true }
+object = { version = "=0.37.3", optional = true, default-features = false, features = ["read_core", "pe", "std", "unaligned"] }
+ring = { version = "0.17.14", optional = true }
+serde = { workspace = true, optional = true }
 serde_json.workspace = true
-syn = { version = "=2.0.119", features = ["full", "visit"] }
-tokio.workspace = true
-toml.workspace = true
-zip = { version = "=2.6.1", default-features = false, features = ["deflate"] }
+syn = { version = "=2.0.119", optional = true, features = ["full", "visit"] }
+tokio = { workspace = true, optional = true }
+toml = { workspace = true, optional = true }
+zip = { version = "=2.6.1", optional = true, default-features = false, features = ["deflate"] }
 
 [lints]
 workspace = true

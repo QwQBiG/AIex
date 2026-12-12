@@ -11,6 +11,7 @@ use windows_sys::Win32::System::Threading::{
 
 use crate::ProcessLaunch;
 
+mod console;
 mod encoding;
 mod listener;
 mod spawn;

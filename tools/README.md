@@ -10,15 +10,17 @@
 
 日常使用 `./tools/dev.ps1 -Workspace core -Task check`，桌面将 `core` 换为 `desktop`，原生工作进程用 `native`。入口固定复用根 `target` 和 `crates/ai-ex-desktop/target`。`-Plan` 只查看命令和目标，`-Offline` 使用已有依赖，`-Task verify` 顺序执行格式、测试及严格 Clippy。
 
-开发和打包默认只开一个编译作业，构建盘至少需要 30 GiB 可用空间。可用 `-Jobs` 和 `-MinimumFreeGiB` 单次调整。每个步骤启动前检查空间，`dev.ps1` 直接运行 `cargo.exe` 以及 Rust 工具执行 Cargo 时还会约每两秒复查。空间不足或查询失败时，PowerShell 停止本次 Cargo 进程树，Rust 工具停止直接启动的子进程并中止后续步骤。已启动的独立编译器仍可能继续写入。检查间隔内的写入、其他卷上的缓存和临时文件都可能消耗额外空间。直接调用 Cargo 只应用项目编译配置，不执行空间检查。
+开发和打包默认只开一个编译作业，构建盘至少需要 30 GiB 可用空间。可用 `-Jobs` 和 `-MinimumFreeGiB` 单次调整。每个步骤启动前检查空间，执行中约每两秒复查。Windows 10 或 Windows Server 2016 及以上版本通过 Job 对象管理本次启动的 Cargo 及其编译子进程。空间不足或查询失败时，工具停止本次构建并取消后续步骤。检查间隔内的写入、其他卷上的缓存和临时文件仍会消耗空间。直接调用 Cargo 不执行这些空间检查。
 
 频繁修改时用 `-Package ai-ex-core` 这类单包检查；`-Task test -Package ai-ex-service -TestFilter native_desktop` 只运行匹配测试。过滤器只允许用于 test，verify 保持完整验证。统一入口使用目标目录中的 `.development.lock` 持有进程锁，核心和原生互斥，桌面可以独立构建；任务结束或进程退出后锁释放，遗留空文件无需删除。裸 Cargo 仍使用 Cargo 自己的锁，不参与这个入口的互斥。
 
-`tools/dev_rust_prototype.ps1` 是 Rust 开发入口的试验路径，保留相同参数，先构建工具并运行临时副本；退出后移除该副本。根构建锁繁忙时，桌面任务会使用现有入口继续执行；首次使用需编译工具。自举阶段按项目盘符检查空间，不覆盖跨卷挂载的 target，且目前依赖默认构建目标的输出位置。因此正式入口仍是 `dev.ps1`。`-Plan` 继续使用现有只读计划。隔离回归由 `tools/test_dev_rust_prototype.ps1 -FakeToolCompiler <rustc 路径>` 执行，额外链接器选项可通过 `-FakeCompilerArguments` 提供。
+`-Plan` 可在没有 Cargo 的新检出目录预览命令，不创建构建目录。执行任务时，PowerShell 先检查项目盘符的空间，再让 Cargo 在独立的 `devtools` 配置下准备轻量 Rust 工具 `ai-ex-dev`。工具只需要 Windows 适配器和 JSON 库，随后检查目标目录所在卷，获取构建锁并执行任务。默认工具路径为 `target/devtools/ai-ex-dev.exe`。旧入口 `dev_rust_prototype.ps1` 仍可转发同样的参数。
 
 项目的 dev/test 使用 `debug=1`，保留行号及模块调试信息，减少类型和变量调试信息。需要完整调试时，仅为该次进程设置 `CARGO_PROFILE_DEV_DEBUG=2` 或 `CARGO_PROFILE_TEST_DEBUG=2`。默认关闭增量编译，频繁修改时可显式加 `-KeepIncremental`。日常 check/build 仍尊重调用者显式设置的 `CARGO_INCREMENTAL`。工具链、目标和编译参数保持一致，有利于复用已编译依赖。本入口不改全局环境、链接器或 release 优化和断言策略。配置含义见 [Cargo profiles](https://doc.rust-lang.org/cargo/reference/profiles.html#debug)。
 
-`./tools/manage_build_cache.ps1` 默认只查看五个已登记的增量缓存目录；停止所有 Cargo 构建后加 `-Apply` 才清理。工具先核对全部目录的仓库范围、忽略状态、链接、文件类型及锁，遇到源码、只读文件或活跃构建会拒绝；不清理模型、`deps`、成品、报告或临时验证源码。不要对混合存放这些内容的 `target` 直接执行整目录删除或无差别 `cargo clean`。首次清理后的编译会较慢，后续性能与空间应按实际使用权衡。
+`./tools/manage_build_cache.ps1` 默认只查看五个已登记的增量缓存目录。它直接运行本仓库已构建的 `ai-ex-dev.exe` 或 `target/debug/xtask.exe`，空间紧张时不会临时编译。首次使用可在空间充足时先执行一次 `./tools/dev.ps1 -Package ai-ex-domain`。
+
+确认清单并停止所有编译后，加 `-Apply` 才会清理。Rust 工具先核对全部目录的仓库范围、忽略状态、链接、文件类型及锁，遇到源码、只读文件或活跃构建会拒绝。直接运行工具时用 `cache-clean --project . --apply`，通过 `cargo run` 启动会因存在活跃 Cargo 进程而拒绝。清理范围不含模型、`deps`、成品、报告或临时验证源码。不要整目录删除混放这些内容的 `target`。清理后首次编译会较慢。
 
 普通用户从 `AIex.exe` 的“准备本地伙伴”完成模型准备，无需执行本页命令。原生控制、下载导入及声音向导已随 0.9 发布；实际操作见[整体验收流程](../docs/MANUAL_TEST_PLAN.md)。
 
@@ -59,7 +61,7 @@ cargo xtask zero-python-runtime --catalog config/native-catalog.json --archive '
 | [check_architecture.ps1](check_architecture.ps1) | 读取核心工作区与独立桌面的 Cargo 元数据，校验内部依赖方向与包登记。无参数执行正常检查；`-ProbeViolation` 在内存中注入违规依赖，预期退出码为 1，不改写 Cargo 文件。 |
 | [create_control_token.ps1](create_control_token.ps1) | 通过 dev 入口构建 Rust 工具，再生成随机控制令牌。`-Path` 指定文件，默认调用目录下的 `config/control.token`；目标存在时拒绝覆盖，只有明确轮换令牌才使用 `-Force`。 |
 | [package_windows.ps1](package_windows.ps1) | 先构建 Rust 工具，再调用 `portable-build` 打包桌面、服务、迁移器与平台助手，检查版本并生成 ZIP/SHA256。支持 `-OutputDirectory`、`-SkipBuild`、`-Offline`、`-Jobs`、`-MinimumFreeGiB`；使用两套固定目标，已有输出拒绝覆盖。 |
-| [test_development.ps1](test_development.ps1) | 用隔离 PowerShell 进程和假 Cargo 验证目录复用、增量策略、单包筛选、互斥及失败后环境恢复，不编译应用或调用设备。 |
+| [test_development.ps1](test_development.ps1) | 仅编译轻量工具和 Rust 测试。用模拟 Cargo 验证目录复用、增量策略、单包筛选、构建互斥、低空间中止和启动脚本，支持 `-Offline`。旧入口 `test_dev_rust_prototype.ps1` 转发到此处，旧模拟编译器参数不再生效。 |
 | [verify_windows_portable.ps1](verify_windows_portable.ps1) | 验证 ZIP 文件、版本、中文/空格路径与无窗口运行；兼容旧版布局，0.10 要求平台助手和专用画布入口在内的十文件包。`-ArchivePath` 必需；`-EvidenceDirectory` 指定证据父目录，默认 `target`。入口先通过 `dev.ps1` 构建 Rust 工具，每次创建独立子目录并输出 JSON。 |
 
 架构检查使用离线、锁定依赖的 Cargo 元数据：
@@ -103,7 +105,7 @@ pwsh -NoProfile -File tools/verify_windows_portable.ps1 -ArchivePath $archivePat
 pwsh -NoProfile -File tools/test_architecture.ps1
 ```
 
-[architecture/validation.ps1](architecture/validation.ps1) 保留为历史验证逻辑，当前架构检查与回归均使用 Rust 实现，不再调用该文件。
+架构规则及相应测试见 [architecture.rs](../xtask/src/architecture.rs)。
 
 ## 诊断工具迁移
 

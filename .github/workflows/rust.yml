@@ -49,10 +49,6 @@ jobs:
         shell: pwsh
         run: ./tools/test_architecture.ps1
 
-      - name: Test development entry points
-        shell: pwsh
-        run: ./tools/test_development.ps1
-
       - name: Confirm forbidden dependencies are rejected
         shell: pwsh
         run: |
@@ -60,8 +56,8 @@ jobs:
           if ($LASTEXITCODE -ne 1) { throw 'Architecture probe must exit 1' }
           exit 0
 
-  development-prototype:
-    name: Native development prototype
+  development-tools:
+    name: Rust development launcher
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
@@ -74,9 +70,12 @@ jobs:
       - name: Select Rust toolchain
         run: rustup default 1.96.0
 
-      - name: Test prototype without Cargo or devices
+      - name: Check a real package through the lightweight launcher
         shell: pwsh
-        run: ./tools/test_dev_rust_prototype.ps1 -FakeToolCompiler (Get-Command rustc).Source
+        run: ./tools/dev.ps1 -Workspace core -Task check -Package ai-ex-domain -MinimumFreeGiB 1
+
+      - name: Test the launcher without distribution dependencies
+        run: cargo test --locked --profile devtools -p xtask --no-default-features --lib --test development_entry
 
   desktop:
     name: Native desktop

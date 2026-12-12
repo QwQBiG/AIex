@@ -26,7 +26,7 @@ AIex 提供两种入口：普通用户使用可视化首次设置向导；开发
 
 “自选图片”可导入自己的图片包，“隐藏外形”保留对话和声音；舞台点缀只调整装饰。新保存的一号人物场景会记录人物与构图；旧 v1 内置场景恢复初始伙伴。完整场景包含角色设定，仍需预览并确认后应用。
 
-源码用户可双击仓库根目录的 `AIex-Desktop.cmd`。它优先启动 `crates/ai-ex-desktop/target/release` 或 `crates/ai-ex-desktop/target/debug` 中已构建的桌面端；没有二进制时才调用 Cargo。无参数启动同样显示欢迎页。
+源码用户可双击仓库根目录的 `AIex-Desktop.cmd`。它依次查找 `crates/ai-ex-desktop/target/release` 和 `crates/ai-ex-desktop/target/debug` 中的桌面程序。两处都没有时，脚本通过 PowerShell 7 调用[统一构建入口](../tools/README.md#构建空间与缓存)，检查磁盘空间后编译。无参数启动同样显示欢迎页。
 
 开发者可以双击 `AIex-Desktop-Developer.cmd`，让诊断面板默认展开；桌面端日志和服务原始 stdout/stderr 可以同时查看。
 

@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-pub(crate) const DEFAULT_JOBS: u32 = 1;
-pub(crate) const DEFAULT_MINIMUM_FREE_GIB: u32 = 30;
+pub const DEFAULT_JOBS: u32 = 1;
+pub const DEFAULT_MINIMUM_FREE_GIB: u32 = 30;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Workspace {

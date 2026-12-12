@@ -10,6 +10,7 @@ fn identifies_managed_debug_release_and_target_triple_executables() {
     let target = Path::new(r"D:\项目 with spaces\target");
     for executable in [
         r"D:\项目 with spaces\target\debug\xtask.exe",
+        r"D:\项目 with spaces\target\debug\ai-ex-dev.exe",
         r"d:\项目 with spaces\TARGET\release\XTASK.EXE",
         r"D:\项目 with spaces\target\x86_64-pc-windows-gnu\debug\xtask.exe",
         r"D:\项目 with spaces\target\x86_64-pc-windows-msvc\release\xtask.exe",
@@ -21,6 +22,7 @@ fn identifies_managed_debug_release_and_target_triple_executables() {
     }
     for executable in [
         r"D:\项目 with spaces\target\xtask-dev-copy.exe",
+        r"D:\项目 with spaces\target\devtools\ai-ex-dev.exe",
         r"D:\项目 with spaces\target\debug\other.exe",
         r"D:\项目 with spaces\target\different\nested\debug\xtask.exe",
         r"D:\项目 with spaces\target-other\debug\xtask.exe",
@@ -99,8 +101,7 @@ fn stops_before_launch_or_during_execution_if_space_runs_low() {
     let mut child = Command::new(std::env::current_exe().unwrap());
     child
         .args(["--exact", "dev_run::tests::idle_child_for_disk_check"])
-        .env("AIEX_DEV_DISK_CHECK_CHILD", "1")
-        .stdout(std::process::Stdio::null());
+        .env("AIEX_DEV_DISK_CHECK_CHILD", "1");
     let mut probes = 0;
     let error = run_checked(&mut child, Duration::from_millis(50), || {
         probes += 1;
@@ -109,6 +110,54 @@ fn stops_before_launch_or_during_execution_if_space_runs_low() {
     .unwrap_err();
     assert_eq!(probes, 2);
     assert_eq!(error, low().unwrap_err());
+}
+
+#[cfg(windows)]
+#[test]
+fn simulated_cargo_tree() {
+    let Some(role) = std::env::var_os("AIEX_DEV_TEST_TREE") else {
+        return;
+    };
+    if role == "compiler" {
+        // This handle cannot be opened while the grandchild is alive.
+        let _lease = lock_target(Path::new(".")).unwrap();
+        fs::write("compiler.ready", b"ready").unwrap();
+        std::thread::sleep(Duration::from_secs(15));
+    } else if role == "proxy" {
+        let status = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "dev_run::tests::simulated_cargo_tree"])
+            .env("AIEX_DEV_TEST_TREE", "compiler")
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn low_space_reaps_the_proxied_compiler_before_returning() {
+    let root = fixture();
+    let mut proxy = Command::new(std::env::current_exe().unwrap());
+    proxy
+        .args(["--exact", "dev_run::tests::simulated_cargo_tree"])
+        .current_dir(&root)
+        .env("AIEX_DEV_TEST_TREE", "proxy");
+    let started = Instant::now();
+    let result = run_checked(&mut proxy, Duration::from_millis(50), || {
+        if root.join("compiler.ready").exists() {
+            assert!(lock_target(&root).is_err());
+            return Err("synthetic low disk space".into());
+        }
+        if started.elapsed() > Duration::from_secs(10) {
+            return Err("test compiler did not start".into());
+        }
+        Ok(())
+    });
+    assert_eq!(result.unwrap_err(), "synthetic low disk space");
+    drop(lock_target(&root).unwrap());
+    fs::remove_file(root.join(".development.lock")).unwrap();
+    fs::remove_file(root.join("compiler.ready")).unwrap();
+    fs::remove_dir(root).unwrap();
 }
 
 #[test]
@@ -230,6 +279,52 @@ fn child_checks_development_environment() {
     );
     assert_eq!(std::env::var("CARGO_INCREMENTAL").unwrap(), "0");
     assert_eq!(std::env::var("CARGO_BUILD_JOBS").unwrap(), "1");
+    assert!(std::env::var_os("PATH").is_some());
+    if std::env::var_os("AIEX_DEV_TEST_EXIT").is_some() {
+        println!("forwarded compiler stdout");
+        eprintln!("forwarded compiler stderr");
+        std::process::exit(37);
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn console_job_forwarder() {
+    let Some(root) = std::env::var_os("AIEX_DEV_TEST_FORWARD") else {
+        return;
+    };
+    let root = PathBuf::from(root);
+    let execution = parse_plan(&root, &report(&root, Task::Test)).unwrap();
+    let fake = TaskCommand {
+        name: "test".into(),
+        arguments: vec![
+            "--exact".into(),
+            "dev_run::tests::child_checks_development_environment".into(),
+            "--nocapture".into(),
+        ],
+    };
+    let exe = std::env::current_exe().unwrap();
+    let mut command = child_command(&execution, &fake, exe.as_os_str());
+    command
+        .env("AIEX_DEV_ENV_TEST_ROOT", &root)
+        .env("AIEX_DEV_TEST_EXIT", "1");
+    let code = run_checked(&mut command, Duration::from_millis(100), || Ok(())).unwrap();
+    std::process::exit(code);
+}
+
+#[cfg(windows)]
+#[test]
+fn console_job_preserves_redirected_streams_and_failure_status() {
+    let root = fixture();
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "dev_run::tests::console_job_forwarder"])
+        .env("AIEX_DEV_TEST_FORWARD", &root)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(37), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("forwarded compiler stdout"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("forwarded compiler stderr"));
+    fs::remove_dir(root).unwrap();
 }
 
 #[cfg(windows)]

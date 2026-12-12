@@ -53,10 +53,21 @@ pub fn command(launch: &ProcessLaunch) -> io::Result<Vec<u16>> {
 }
 
 pub fn environment(launch: &ProcessLaunch) -> io::Result<Vec<u16>> {
+    environment_block(launch, false)
+}
+
+pub fn console_environment(launch: &ProcessLaunch) -> io::Result<Vec<u16>> {
+    environment_block(launch, true)
+}
+
+fn environment_block(launch: &ProcessLaunch, allow_drive_keys: bool) -> io::Result<Vec<u16>> {
     let mut entries = Vec::new();
     for (key, value) in &launch.environment {
         let key = wide(key)?;
-        if key.len() == 1 || key.contains(&61) {
+        // Windows passes per-drive working directories under keys such as
+        // "=C:". Only console commands inherit the caller's environment.
+        let start = usize::from(allow_drive_keys);
+        if key.len() == 1 || key[start..].contains(&61) {
             return Err(invalid("invalid environment key"));
         }
         entries.push((key, wide(value)?));

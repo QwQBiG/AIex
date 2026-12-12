@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+pub mod build_activity;
 pub mod desktop;
 pub mod hotkeys;
 
@@ -86,6 +87,9 @@ mod unsupported {
 
     impl OwnedJobProcess {
         pub fn spawn(_launch: ProcessLaunch) -> io::Result<Self> {
+            Err(error())
+        }
+        pub fn spawn_with_stdio(_launch: ProcessLaunch) -> io::Result<Self> {
             Err(error())
         }
         pub fn process_id(&self) -> u32 {

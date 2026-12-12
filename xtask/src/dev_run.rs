@@ -26,10 +26,10 @@ struct ExecutionPlan {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Outcome {
-    pub(crate) completed: usize,
-    pub(crate) failed_step: Option<String>,
-    pub(crate) exit_code: i32,
+pub struct Outcome {
+    pub completed: usize,
+    pub failed_step: Option<String>,
+    pub exit_code: i32,
 }
 
 fn is_managed_xtask(current: &Path, target: &Path) -> bool {
@@ -47,7 +47,8 @@ fn is_managed_xtask(current: &Path, target: &Path) -> bool {
     let profile = current[current.len() - 2].to_string_lossy();
     let executable = current[current.len() - 1].to_string_lossy();
     (profile.eq_ignore_ascii_case("debug") || profile.eq_ignore_ascii_case("release"))
-        && executable.eq_ignore_ascii_case("xtask.exe")
+        && (executable.eq_ignore_ascii_case("xtask.exe")
+            || executable.eq_ignore_ascii_case("ai-ex-dev.exe"))
 }
 
 pub(crate) fn ensure_not_running_from_build_output(root: &Path) -> Result<(), String> {
@@ -163,17 +164,22 @@ fn run_checked(
     mut check_space: impl FnMut() -> Result<(), String>,
 ) -> Result<i32, String> {
     check_space()?;
+    #[cfg(windows)]
+    let child = start_owned(command).map_err(|e| format!("cannot start Cargo: {e}"))?;
+    #[cfg(not(windows))]
     let mut child = command
         .spawn()
         .map_err(|e| format!("cannot start Cargo: {e}"))?;
     let mut checked = Instant::now();
     loop {
-        let result = match child.try_wait() {
-            Ok(Some(status)) => {
-                return status
-                    .code()
-                    .ok_or_else(|| "Cargo terminated without an exit code".into());
-            }
+        #[cfg(windows)]
+        let status = child.exit_code().map(|code| code.map(|n| n as i32));
+        #[cfg(not(windows))]
+        let status = child
+            .try_wait()
+            .map(|status| status.map(|s| s.code().unwrap_or(1)));
+        let result = match status {
+            Ok(Some(code)) => return Ok(code),
             Ok(None) if checked.elapsed() >= interval => {
                 checked = Instant::now();
                 check_space()
@@ -182,17 +188,72 @@ fn run_checked(
             Err(error) => Err(format!("cannot wait for Cargo: {error}")),
         };
         if let Err(error) = result {
-            // Never look up processes by name or PID. Only stop our direct child.
+            #[cfg(windows)]
+            stop_owned(&child).map_err(|e| format!("{error}. Cannot stop Cargo job: {e}"))?;
+            #[cfg(not(windows))]
             child
                 .kill()
+                .and_then(|()| child.wait())
                 .map_err(|e| format!("{error}. Cannot stop Cargo: {e}"))?;
-            child
-                .wait()
-                .map_err(|e| format!("{error}. Cannot wait for Cargo: {e}"))?;
             return Err(error);
         }
         std::thread::sleep(Duration::from_millis(100));
     }
+}
+
+#[cfg(windows)]
+fn start_owned(command: &Command) -> std::io::Result<ai_ex_platform_windows::OwnedJobProcess> {
+    use ai_ex_platform_windows::{OwnedJobProcess, ProcessLaunch};
+    use std::ffi::OsString;
+
+    // Only the pinned command name uses PATH. Keep the filename explicit:
+    // CreateProcess must not search the project directory for a matching file.
+    let program = command.get_program();
+    let executable = if program == "cargo" {
+        std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+            .filter(|directory| directory.is_absolute())
+            .map(|directory| directory.join("cargo.exe"))
+            .find(|path| path.is_file())
+            .ok_or_else(|| {
+                std::io::Error::new(std::io::ErrorKind::NotFound, "cargo.exe not found on PATH")
+            })?
+    } else {
+        PathBuf::from(program)
+    };
+    // The only overrides are the ASCII build settings from child_command.
+    let mut environment: std::collections::BTreeMap<_, _> = std::env::vars_os().collect();
+    for (key, value) in command.get_envs() {
+        environment.retain(|name, _| !name.eq_ignore_ascii_case(key));
+        if let Some(value) = value {
+            environment.insert(key.to_owned(), value.to_owned());
+        }
+    }
+    let directory = match command.get_current_dir() {
+        Some(path) => path.to_owned(),
+        None => std::env::current_dir()?,
+    };
+    OwnedJobProcess::spawn_with_stdio(ProcessLaunch {
+        executable,
+        arguments: command.get_args().map(OsString::from).collect(),
+        directory,
+        environment,
+    })
+}
+
+#[cfg(windows)]
+fn stop_owned(child: &ai_ex_platform_windows::OwnedJobProcess) -> std::io::Result<()> {
+    child.terminate()?;
+    let start = Instant::now();
+    while child.active_processes()? != 0 || child.exit_code()?.is_none() {
+        if start.elapsed() >= Duration::from_secs(5) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "Cargo job cleanup timed out",
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    Ok(())
 }
 
 fn child_command(

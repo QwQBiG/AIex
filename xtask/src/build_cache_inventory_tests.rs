@@ -13,7 +13,9 @@ fn fixture() -> PathBuf {
 }
 
 fn clean_fixture(root: &Path) {
-    fs::remove_dir(root.join(TARGETS[0])).unwrap();
+    if root.join(TARGETS[0]).try_exists().unwrap() {
+        fs::remove_dir(root.join(TARGETS[0])).unwrap();
+    }
     fs::remove_dir(root.join("target/debug")).unwrap();
     fs::remove_dir(root.join("target")).unwrap();
     fs::remove_dir(root).unwrap();
@@ -124,9 +126,100 @@ fn reports_junction_without_visiting_its_target() {
             .any(|issue| issue["kind"] == "link")
     );
     assert!(outside.join("private.wav").is_file());
+    let (_, passed) = cleanup::run(&root, ignored, || Ok(())).unwrap();
+    assert!(!passed);
+    assert!(outside.join("private.wav").is_file());
     fs::remove_dir(&link).unwrap();
     fs::remove_file(outside.join("private.wav")).unwrap();
     fs::remove_dir(&outside).unwrap();
+    clean_fixture(&root);
+}
+
+#[cfg(windows)]
+#[test]
+fn removes_only_pinned_incremental_files_and_empty_directories() {
+    let root = fixture();
+    let target = root.join(TARGETS[0]);
+    let nested = target.join("crate-a").join("session");
+    fs::create_dir_all(&nested).unwrap();
+    fs::write(nested.join("query-cache.bin"), b"cache").unwrap();
+    fs::write(target.join("crate-a/session.lock"), b"").unwrap();
+    let sibling = root.join("target/debug/unrelated.bin");
+    fs::write(&sibling, b"keep").unwrap();
+    let (report, passed) = cleanup::run(&root, ignored, || Ok(())).unwrap();
+    assert!(passed);
+    assert_eq!(report["mode"], "cleaned");
+    assert_eq!(report["logical_cache_bytes"], 5);
+    assert!(!target.try_exists().unwrap());
+    assert_eq!(fs::read(&sibling).unwrap(), b"keep");
+    fs::remove_file(sibling).unwrap();
+    clean_fixture(&root);
+}
+
+#[cfg(windows)]
+#[test]
+fn unsafe_or_locked_later_target_blocks_all_removal() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let root = fixture();
+    let cache = root.join(TARGETS[0]).join("cache.bin");
+    fs::write(&cache, b"keep").unwrap();
+    let second = root.join(TARGETS[1]);
+    fs::create_dir_all(&second).unwrap();
+    let unexpected = second.join("private.wav");
+    fs::write(&unexpected, b"private").unwrap();
+    let (_, passed) = cleanup::run(&root, ignored, || Ok(())).unwrap();
+    assert!(!passed);
+    assert_eq!(fs::read(&cache).unwrap(), b"keep");
+    assert_eq!(fs::read(&unexpected).unwrap(), b"private");
+    fs::remove_file(unexpected).unwrap();
+
+    let lock = second.join("in-use.lock");
+    let lease = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .share_mode(0)
+        .open(&lock)
+        .unwrap();
+    assert!(cleanup::run(&root, ignored, || Ok(())).is_err());
+    assert_eq!(fs::read(&cache).unwrap(), b"keep");
+    drop(lease);
+    fs::remove_file(lock).unwrap();
+    for directory in second.ancestors().take_while(|path| *path != root) {
+        fs::remove_dir(directory).unwrap();
+    }
+    fs::remove_file(cache).unwrap();
+    clean_fixture(&root);
+}
+
+#[cfg(windows)]
+#[test]
+fn refuses_new_build_or_unplanned_child_after_preflight() {
+    let root = fixture();
+    let target = root.join(TARGETS[0]);
+    let mut calls = 0;
+    let result = cleanup::run(&root, ignored, || {
+        calls += 1;
+        if calls > 1 {
+            Err("busy".into())
+        } else {
+            Ok(())
+        }
+    });
+    assert_eq!(result.unwrap_err(), "busy");
+    assert!(target.is_dir());
+    let new_file = target.join("new.bin");
+    let mut calls = 0;
+    let result = cleanup::run(&root, ignored, || {
+        calls += 1;
+        if calls == 2 {
+            fs::write(&new_file, b"keep").unwrap();
+        }
+        Ok(())
+    });
+    assert!(result.is_err());
+    assert_eq!(fs::read(&new_file).unwrap(), b"keep");
+    fs::remove_file(new_file).unwrap();
     clean_fixture(&root);
 }
 

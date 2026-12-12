@@ -18,8 +18,8 @@ struct Options {
 fn parse(arguments: &[OsString]) -> Result<Options, String> {
     let mut project = None;
     let mut output = None;
-    let mut jobs = crate::dev_plan::DEFAULT_JOBS;
-    let mut minimum_free_gib = crate::dev_plan::DEFAULT_MINIMUM_FREE_GIB;
+    let mut jobs = xtask::DEFAULT_JOBS;
+    let mut minimum_free_gib = xtask::DEFAULT_MINIMUM_FREE_GIB;
     let mut offline = false;
     let mut skip_build = false;
     let mut seen = BTreeSet::new();
@@ -127,8 +127,7 @@ fn build(options: &Options, workspace: &str) -> Result<(), String> {
     if options.offline {
         args.push("--offline".into());
     }
-    let (root, plan) = crate::dev_plan::prepare(&args)?;
-    let result = crate::dev_run::run(&root, &plan)?;
+    let result = xtask::build_portable(&args)?;
     if result.exit_code != 0 {
         return Err(format!(
             "{workspace} release build failed with exit code {}",

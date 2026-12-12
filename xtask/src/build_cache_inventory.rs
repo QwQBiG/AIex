@@ -1,10 +1,14 @@
-//! Read-only inventory of the known incremental build directories.
+//! Inventory and explicit cleanup of the five registered incremental caches.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::{Value, json};
+
+#[cfg(windows)]
+#[path = "build_cache_clean.rs"]
+mod cleanup;
 
 const TARGETS: [&str; 5] = [
     "target/debug/incremental",
@@ -22,7 +26,46 @@ struct GitStatus {
     ignored: bool,
 }
 
-pub(crate) fn inspect(project: &Path) -> Result<(Value, bool)> {
+pub fn inspect(project: &Path) -> Result<(Value, bool)> {
+    let root = repository(project)?;
+    let (report, passed) = inventory(&root, |relative| git_status(&root, relative))?;
+    #[cfg(windows)]
+    let report = {
+        let mut report = report;
+        let active = ai_ex_platform_windows::build_activity::active_build_count().ok();
+        report["active_builds"] = json!(active);
+        report["before_free_bytes"] =
+            json!(ai_ex_platform_windows::available_disk_space(&root).ok());
+        report
+    };
+    Ok((report, passed))
+}
+
+/// Only the explicit cache-clean --apply command calls this entry point.
+#[cfg(windows)]
+pub fn clean(project: &Path) -> Result<(Value, bool)> {
+    let root = repository(project)?;
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .ok_or("missing xtask checkout")?
+        .canonicalize()
+        .map_err(|e| format!("cannot resolve xtask checkout: {e}"))?;
+    if root != checkout {
+        return Err("cache cleanup requires a tool built in the selected checkout".into());
+    }
+    cleanup::run(
+        &root,
+        |relative| git_status(&root, relative),
+        cleanup::require_idle,
+    )
+}
+
+#[cfg(not(windows))]
+pub fn clean(_project: &Path) -> Result<(Value, bool)> {
+    Err("cache cleanup requires Windows".into())
+}
+
+fn repository(project: &Path) -> Result<PathBuf> {
     let root_metadata = fs::symlink_metadata(project).map_err(|e| format!("project: {e}"))?;
     if reparse(&root_metadata) || !root_metadata.is_dir() {
         return Err("project must be a directory, not a link".into());
@@ -44,7 +87,7 @@ pub(crate) fn inspect(project: &Path) -> Result<(Value, bool)> {
     if root != git_root {
         return Err("project must be the Git repository root".into());
     }
-    inventory(&root, |relative| git_status(&root, relative))
+    Ok(root)
 }
 
 fn git(root: &Path, args: &[&str]) -> Result<std::process::Output> {
@@ -89,8 +132,28 @@ fn git_status(root: &Path, relative: &str) -> Result<GitStatus> {
 }
 
 fn inventory(root: &Path, git_status: impl Fn(&str) -> Result<GitStatus>) -> Result<(Value, bool)> {
+    scan(root, git_status, &mut |_, _| Ok(()))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Entry {
+    Ancestor,
+    Target,
+    Directory,
+    File,
+}
+
+type Visit<'a> = dyn FnMut(&Path, Entry) -> Result<()> + 'a;
+
+fn scan(
+    root: &Path,
+    git_status: impl Fn(&str) -> Result<GitStatus>,
+    visit: &mut Visit<'_>,
+) -> Result<(Value, bool)> {
     let mut targets = Vec::new();
     let mut issues = Vec::new();
+    let mut total = 0_u64;
+    visit(root, Entry::Ancestor)?;
     for relative in TARGETS {
         let status = git_status(relative)?;
         for path in status.tracked {
@@ -101,7 +164,7 @@ fn inventory(root: &Path, git_status: impl Fn(&str) -> Result<GitStatus>) -> Res
         }
         let mut count = 0_u64;
         let mut bytes = 0_u64;
-        let state = inspect_ancestry(root, relative, &mut issues)?;
+        let state = inspect_ancestry(root, relative, &mut issues, visit)?;
         if state == TargetState::Directory {
             walk(
                 root,
@@ -109,8 +172,12 @@ fn inventory(root: &Path, git_status: impl Fn(&str) -> Result<GitStatus>) -> Res
                 &mut count,
                 &mut bytes,
                 &mut issues,
+                visit,
             )?;
         }
+        total = total
+            .checked_add(bytes)
+            .ok_or("total byte count overflow")?;
         targets.push(
             json!({ "path": relative, "state": state.label(), "files": count, "bytes": bytes }),
         );
@@ -120,6 +187,7 @@ fn inventory(root: &Path, git_status: impl Fn(&str) -> Result<GitStatus>) -> Res
         json!({
             "status": if passed { "passed" } else { "issues_found" },
             "mode": "read_only",
+            "logical_cache_bytes": total,
             "targets": targets,
             "issues": issues,
             "limitations": "inspection is not a deletion plan and does not prove file ownership or exclusion of concurrent builds or filesystem changes"
@@ -145,8 +213,14 @@ impl TargetState {
     }
 }
 
-fn inspect_ancestry(root: &Path, relative: &str, issues: &mut Vec<Value>) -> Result<TargetState> {
+fn inspect_ancestry(
+    root: &Path,
+    relative: &str,
+    issues: &mut Vec<Value>,
+    visit: &mut Visit<'_>,
+) -> Result<TargetState> {
     let mut current = root.to_path_buf();
+    let target = root.join(relative);
     for component in Path::new(relative).components() {
         current.push(component);
         let metadata = match fs::symlink_metadata(&current) {
@@ -162,6 +236,14 @@ fn inspect_ancestry(root: &Path, relative: &str, issues: &mut Vec<Value>) -> Res
             );
             return Ok(TargetState::Rejected);
         }
+        visit(
+            &current,
+            if current == target {
+                Entry::Target
+            } else {
+                Entry::Ancestor
+            },
+        )?;
     }
     Ok(TargetState::Directory)
 }
@@ -180,6 +262,7 @@ fn walk(
     count: &mut u64,
     bytes: &mut u64,
     issues: &mut Vec<Value>,
+    visit: &mut Visit<'_>,
 ) -> Result<()> {
     let mut paths: Vec<PathBuf> = fs::read_dir(directory)
         .map_err(|e| format!("{}: {e}", directory.display()))?
@@ -193,7 +276,8 @@ fn walk(
         if reparse(&metadata) {
             issues.push(json!({ "kind": "link", "path": relative }));
         } else if metadata.is_dir() {
-            walk(root, &path, count, bytes, issues)?;
+            visit(&path, Entry::Directory)?;
+            walk(root, &path, count, bytes, issues, visit)?;
         } else if metadata.is_file() {
             *count = count.checked_add(1).ok_or("file count overflow")?;
             *bytes = bytes
@@ -203,14 +287,16 @@ fn walk(
                 .extension()
                 .and_then(|value| value.to_str())
                 .unwrap_or("");
-            if !["lock", "bin", "rmeta", "o"]
+            let expected = ["lock", "bin", "rmeta", "o"]
                 .iter()
-                .any(|allowed| extension.eq_ignore_ascii_case(allowed))
-            {
+                .any(|allowed| extension.eq_ignore_ascii_case(allowed));
+            if !expected {
                 issues.push(json!({ "kind": "unexpected_file", "path": relative }));
             }
             if metadata.permissions().readonly() {
                 issues.push(json!({ "kind": "read_only_file", "path": relative }));
+            } else if expected {
+                visit(&path, Entry::File)?;
             }
         } else {
             issues.push(json!({ "kind": "special_file", "path": relative }));
