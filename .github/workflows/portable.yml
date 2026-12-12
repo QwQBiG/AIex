@@ -29,6 +29,15 @@ jobs:
       - name: Inspect the isolated Windows image before mounting any tools
         shell: pwsh
         run: |
+          $engine = Get-Service -Name docker
+          if ($engine.Status -eq 'Stopped') { Start-Service -Name docker }
+          $engine.WaitForStatus('Running', [TimeSpan]::FromSeconds(60))
+          foreach ($attempt in 1..20) {
+            docker version --format '{{.Server.Version}}'
+            if (!$LASTEXITCODE) { break }
+            Start-Sleep -Seconds 2
+          }
+          if ($LASTEXITCODE) { throw 'Windows container engine unavailable' }
           docker pull $env:BASE_IMAGE
           if ($LASTEXITCODE) { throw 'Image pull failed' }
           $probe = @'
