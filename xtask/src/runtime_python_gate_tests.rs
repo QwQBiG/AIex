@@ -204,6 +204,60 @@ fn detects_static_imports_and_script_commands() {
 }
 
 #[test]
+fn candidate_runtime_requires_the_official_source_entry() {
+    let fixture = Fixture::new(None, false, false, false);
+    let mut catalog: DistributionCatalog = read_json(&fixture.catalog).unwrap();
+    catalog.runtimes[0].manifest.revision = crate::catalog_build::REVISION.into();
+    fs::write(&fixture.catalog, serde_json::to_vec(&catalog).unwrap()).unwrap();
+    let (report, passed) = check(&fixture.catalog, &fixture.archive).unwrap();
+    assert!(!passed);
+    assert_eq!(report["issues"][0]["kind"], "missing_corresponding_sources");
+}
+
+#[test]
+fn source_metadata_links_the_runtime_revision_and_distinct_workers() {
+    let mut fixture = crate::bundle_tests::manifest(&[]);
+    for worker in &fixture.workers {
+        if !fixture
+            .artifacts
+            .iter()
+            .any(|a| a.path == worker.executable)
+        {
+            fixture.artifacts.push(Artifact {
+                path: worker.executable.clone(),
+                kind: ArtifactKind::NativeRuntime,
+                bytes: 9,
+                sha256: hash_bytes(b"synthetic"),
+            });
+        }
+    }
+    let runtime = &fixture;
+    let metadata = || BuildInputs {
+        schema_version: 1,
+        source_commit: "a".repeat(40),
+        source_tree_dirty: false,
+        runtime_id: runtime.id.clone(),
+        runtime_revision: runtime.revision.clone(),
+        workers: runtime.artifacts.clone(),
+    };
+    let mut valid = metadata();
+    valid.workers.reverse();
+    assert_eq!(valid.validate(runtime).unwrap(), "a".repeat(40));
+    let mut dirty = metadata();
+    dirty.source_tree_dirty = true;
+    assert!(dirty.validate(runtime).is_err());
+    let mut stale = metadata();
+    stale.runtime_revision.push_str("-stale");
+    assert!(stale.validate(runtime).is_err());
+    let mut changed = metadata();
+    changed.workers[0].bytes += 1;
+    assert!(changed.validate(runtime).is_err());
+    let mut duplicate = metadata();
+    duplicate.workers[0] = duplicate.workers[1].clone();
+    assert!(duplicate.validate(runtime).is_err());
+}
+
+#[test]
 fn rejects_wrong_archive_and_entry_hashes() {
     let fixture = Fixture::new(None, false, false, false);
     let mut value: Value = serde_json::from_slice(&fs::read(&fixture.catalog).unwrap()).unwrap();

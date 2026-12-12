@@ -4,11 +4,12 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 use ai_ex_model_catalog::{Artifact, ArtifactKind};
-use ai_ex_model_manager::{DistributionCatalog, PackageSource};
+use ai_ex_model_manager::{DistributionCatalog, PackageSource, RuntimeManifest};
 use serde_json::{Value, json};
 use zip::ZipArchive;
 
 use crate::bundle_io::{hash_reader, read_json, regular_file};
+use crate::sources_build::audit;
 
 #[path = "runtime_python_project_source.rs"]
 pub(crate) mod project_source;
@@ -42,13 +43,18 @@ pub(crate) fn check(catalog: &Path, archive: &Path) -> Result<(Value, bool), Str
     input
         .seek(SeekFrom::Start(0))
         .map_err(|error| error.to_string())?;
+    let archive = ZipArchive::new(&mut input).map_err(|error| error.to_string())?;
+    let (start, count) = (archive.central_directory_start(), archive.len());
+    drop(archive);
+    crate::portable_verify_archive::check_directory_entries(&mut input, start, count)?;
+    input.rewind().map_err(|error| error.to_string())?;
     let mut archive = ZipArchive::new(input).map_err(|error| error.to_string())?;
     let ScanResult {
         issues,
         sources,
         nested,
         project_sources,
-    } = inspect(&mut archive, &runtime.manifest.artifacts)?;
+    } = inspect(&mut archive, &runtime.manifest)?;
     let passed = issues.is_empty() && sources.is_empty() && nested.is_empty();
     Ok((
         json!({
@@ -62,18 +68,106 @@ pub(crate) fn check(catalog: &Path, archive: &Path) -> Result<(Value, bool), Str
             "uninspected_source_archives": sources,
             "uninspected_nested_archives": nested,
             "project_source_audits": project_sources,
-            "scope": "supplied catalog and runtime archive; names, script commands, common file-header shebangs, static PE imports and partial project source checks",
-            "limitations": "catalog authenticity is not established; upstream or other nested archives, cross-file command aliases, dynamic or macro-generated commands, dynamic loading, embedded interpreters, other packages, concurrent file changes and remote services are not inspected"
+            "scope": "supplied runtime archive, scripts, static PE imports, project sources, pinned build materials and upstream source inventories",
+            "limitations": "catalog authenticity, indirect commands, dynamic loading, embedded interpreters, concurrent changes and remote services are not verified; see per-archive limits"
         }),
         passed,
     ))
 }
 
-fn inspect(archive: &mut ZipArchive<File>, artifacts: &[Artifact]) -> Result<ScanResult, String> {
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BuildInputs {
+    schema_version: u16,
+    source_commit: String,
+    source_tree_dirty: bool,
+    runtime_id: String,
+    runtime_revision: String,
+    workers: Vec<Artifact>,
+}
+
+impl BuildInputs {
+    fn validate(self, runtime: &RuntimeManifest) -> Result<String, String> {
+        if self.schema_version != 1
+            || self.source_tree_dirty
+            || self.source_commit.len() != 40
+            || !self.source_commit.bytes().all(|c| c.is_ascii_hexdigit())
+        {
+            return Err("runtime requires a clean source commit".into());
+        }
+        let mut expected: std::collections::HashSet<_> = runtime
+            .workers
+            .iter()
+            .map(|worker| worker.executable.as_str())
+            .collect();
+        if self.runtime_id != runtime.id
+            || self.runtime_revision != runtime.revision
+            || self.workers.len() != expected.len()
+        {
+            return Err("runtime identity or worker count differs from build inputs".into());
+        }
+        for recorded in self.workers {
+            if !expected.remove(recorded.path.as_str())
+                || !runtime.artifacts.iter().any(|file| {
+                    file.path == recorded.path
+                        && file.kind == recorded.kind
+                        && file.bytes == recorded.bytes
+                        && file.sha256.eq_ignore_ascii_case(&recorded.sha256)
+                })
+            {
+                return Err("runtime worker differs from build inputs".into());
+            }
+        }
+        Ok(self.source_commit)
+    }
+}
+
+fn source_commit(
+    archive: &mut ZipArchive<File>,
+    runtime: &RuntimeManifest,
+) -> Result<String, String> {
+    let path = "build-inputs.json";
+    let record = runtime
+        .artifacts
+        .iter()
+        .find(|a| a.path == path)
+        .ok_or("runtime does not declare build inputs")?;
+    if record.kind != ArtifactKind::Configuration || record.bytes > 1024 * 1024 {
+        return Err("invalid runtime build inputs".into());
+    }
+    let mut bytes = Vec::new();
+    archive
+        .by_name(path)
+        .map_err(|e| e.to_string())?
+        .take(record.bytes + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() as u64 != record.bytes
+        || !crate::bundle_io::hash_bytes(&bytes).eq_ignore_ascii_case(&record.sha256)
+    {
+        return Err("runtime build metadata digest mismatch".into());
+    }
+    let metadata: BuildInputs = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    metadata.validate(runtime)
+}
+
+fn inspect(
+    archive: &mut ZipArchive<File>,
+    runtime: &RuntimeManifest,
+) -> Result<ScanResult, String> {
+    let artifacts = &runtime.artifacts;
     if archive.len() != artifacts.len() {
         return Err("ZIP entry count differs from runtime manifest".into());
     }
     let mut issues = Vec::new();
+    if runtime.id == crate::catalog_build::RUNTIME_ID
+        && runtime.revision == crate::catalog_build::REVISION
+        && !artifacts
+            .iter()
+            .any(|a| a.kind == ArtifactKind::SourceArchive && a.path == audit::SOURCES)
+    {
+        issues.push(json!({"kind":"missing_corresponding_sources","path":audit::SOURCES}));
+    }
     let mut sources = Vec::new();
     let mut nested = Vec::new();
     let mut project_sources = Vec::new();
@@ -97,20 +191,37 @@ fn inspect(archive: &mut ZipArchive<File>, artifacts: &[Artifact]) -> Result<Sca
         }
         drop(entry);
         if artifact.kind == ArtifactKind::SourceArchive {
-            sources.push(artifact.path.clone());
             let mut entry = archive
                 .by_name(&artifact.path)
                 .map_err(|error| error.to_string())?;
             if source_budget.take_source(artifact.bytes) {
-                let mut data = Vec::new();
+                let mut data = Vec::with_capacity(artifact.bytes as usize);
                 entry
                     .by_ref()
                     .take(artifact.bytes.saturating_add(1))
                     .read_to_end(&mut data)
                     .map_err(|error| error.to_string())?;
-                if data.len() as u64 != artifact.bytes {
-                    return Err(format!("source archive size changed: {}", artifact.path));
+                if data.len() as u64 != artifact.bytes
+                    || !crate::bundle_io::hash_bytes(&data).eq_ignore_ascii_case(&artifact.sha256)
+                {
+                    return Err(format!("source archive content changed: {}", artifact.path));
                 }
+                drop(entry);
+                if artifact.path == audit::SOURCES {
+                    let commit = source_commit(archive, runtime)?;
+                    let (report, passed) =
+                        audit::inspect(data, &commit, &mut source_budget, Some(artifacts))?;
+                    if report["status"] == "failed" {
+                        issues.push(
+                            json!({"kind":"corresponding_sources_failed","path":artifact.path}),
+                        );
+                    } else if !passed {
+                        sources.push(artifact.path.clone());
+                    }
+                    project_sources.push(report);
+                    continue;
+                }
+                sources.push(artifact.path.clone());
                 let audit = project_source::inspect(&artifact.path, data, &mut source_budget)?;
                 let finding_count = audit["issues"].as_array().map_or(0, Vec::len);
                 if finding_count > 0 {
@@ -121,6 +232,7 @@ fn inspect(archive: &mut ZipArchive<File>, artifacts: &[Artifact]) -> Result<Sca
                 }
                 project_sources.push(audit);
             } else {
+                sources.push(artifact.path.clone());
                 project_sources.push(json!({"archive":artifact.path, "status":"not_checked",
                     "reason":"source archives exceed remaining inspection budget"}));
             }

@@ -51,7 +51,7 @@ fn entries(path: &std::path::Path) -> Vec<Entry> {
     .collect()
 }
 
-fn manifest(entries: &[Entry]) -> RuntimeManifest {
+pub(super) fn manifest(entries: &[Entry]) -> RuntimeManifest {
     use ModelBackend as B;
     RuntimeManifest {
         id: crate::catalog_build::RUNTIME_ID.into(),
@@ -144,7 +144,14 @@ fn real_fixed_catalog_has_complete_models_verified_inline_text_and_no_moving_url
     assert!(crate::catalog_build::build(&distribution, &manifest_path, &archive, &output).is_err());
     let text = std::fs::read_to_string(&output).expect("catalog text");
     assert!(!text.contains("/resolve/main/") && !text.contains("/latest/"));
-    assert!(text.contains("/releases/download/v0.9.0-alpha.1/"));
+    assert!(
+        text.contains(
+            "/releases/download/v1.0.0-beta.1/AIex-native-cpu-1.0.0-beta.1-windows-x64.zip"
+        )
+    );
+    for model in &catalog.models {
+        assert_eq!(model.manifest.runtimes[0].revision, runtime.revision);
+    }
     std::fs::remove_dir_all(path).expect("remove own test directory");
 }
 

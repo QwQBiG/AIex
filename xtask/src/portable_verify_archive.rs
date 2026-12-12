@@ -88,7 +88,7 @@ fn expected_files(version: [u32; 3]) -> BTreeSet<&'static str> {
     files
 }
 
-fn check_directory_entries<R: Read + Seek>(
+pub(crate) fn check_directory_entries<R: Read + Seek>(
     reader: &mut R,
     start: u64,
     count: usize,

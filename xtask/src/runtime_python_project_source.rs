@@ -32,7 +32,7 @@ impl Default for Budget {
 }
 
 impl Budget {
-    pub(super) fn take_source(&mut self, bytes: u64) -> bool {
+    pub(crate) fn take_source(&mut self, bytes: u64) -> bool {
         if let Some(remaining) = self.sources_left.checked_sub(bytes) {
             self.sources_left = remaining;
             true
@@ -41,7 +41,16 @@ impl Budget {
         }
     }
 
-    fn take_entries(&mut self, count: usize) -> Result<(), String> {
+    pub(crate) fn take_project(&mut self, bytes: u64) -> bool {
+        if let Some(remaining) = self.projects_left.checked_sub(bytes) {
+            self.projects_left = remaining;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(crate) fn take_entries(&mut self, count: usize) -> Result<(), String> {
         self.entries_left = self
             .entries_left
             .checked_sub(count)
@@ -50,7 +59,9 @@ impl Budget {
     }
 }
 
-fn bounded_zip(data: Vec<u8>) -> Result<ZipArchive<Cursor<Vec<u8>>>, String> {
+pub(crate) type SourceZip = ZipArchive<Cursor<Vec<u8>>>;
+
+pub(crate) fn bounded_zip(data: Vec<u8>) -> Result<SourceZip, String> {
     let start = data.len().saturating_sub(65_557);
     let end = data.len().checked_sub(22).ok_or("ZIP is truncated")?;
     let eocd = (start..=end)
@@ -71,7 +82,33 @@ fn bounded_zip(data: Vec<u8>) -> Result<ZipArchive<Cursor<Vec<u8>>>, String> {
     if usize::from(entries) > MAX_ENTRIES {
         return Err("source ZIP exceeds entry limit".into());
     }
-    ZipArchive::new(Cursor::new(data)).map_err(|error| format!("invalid source ZIP: {error}"))
+    let mut reader = Cursor::new(data);
+    let archive =
+        ZipArchive::new(&mut reader).map_err(|error| format!("invalid source ZIP: {error}"))?;
+    if archive.len() != usize::from(entries) {
+        return Err("source ZIP contains duplicate entries or inconsistent counts".into());
+    }
+    let start = archive.central_directory_start();
+    drop(archive);
+    crate::portable_verify_archive::check_directory_entries(&mut reader, start, entries.into())?;
+    reader.set_position(0);
+    ZipArchive::new(reader).map_err(|error| format!("invalid source ZIP: {error}"))
+}
+
+pub(crate) fn check_project_path(name: &str) -> Result<(), String> {
+    if name.eq_ignore_ascii_case("config.json")
+        || name
+            .split('/')
+            .next()
+            .is_some_and(|root| root.eq_ignore_ascii_case("memory_db"))
+    {
+        // Do not read the entry or print private filenames from the memory store.
+        return Err("project ZIP contains local configuration or memory data".into());
+    }
+    if name.eq_ignore_ascii_case("assets/models/silero_vad.jit") {
+        return Err("project ZIP contains the retired speech model".into());
+    }
+    Ok(())
 }
 
 fn validate_entry(name: &str, directory: bool, names: &mut HashSet<String>) -> Result<(), String> {
@@ -126,12 +163,11 @@ pub(super) fn inspect(
             "reason":"project/source.zip is absent"}));
     };
     let entry = sources.by_index(index).map_err(|error| error.to_string())?;
-    if entry.size() > budget.projects_left {
+    if !budget.take_project(entry.size()) {
         return Ok(json!({"archive":archive_name, "status":"not_checked",
             "reason":"project source ZIP exceeds remaining inspection budget"}));
     }
     let expected_size = entry.size();
-    budget.projects_left -= expected_size;
     let mut project = Vec::new();
     entry
         .take(expected_size.saturating_add(1))
@@ -144,7 +180,7 @@ pub(super) fn inspect(
     inspect_project(archive_name, &mut project, budget)
 }
 
-pub(crate) fn open_project(path: &Path) -> Result<ZipArchive<Cursor<Vec<u8>>>, String> {
+pub(crate) fn open_project(path: &Path) -> Result<SourceZip, String> {
     let input = crate::bundle_io::regular_file(path)?;
     let size = input.metadata().map_err(|error| error.to_string())?.len();
     if size > MAX_PROJECT_BYTES {
@@ -163,7 +199,7 @@ pub(crate) fn open_project(path: &Path) -> Result<ZipArchive<Cursor<Vec<u8>>>, S
 
 pub(crate) fn inspect_project(
     archive_name: &str,
-    project: &mut ZipArchive<Cursor<Vec<u8>>>,
+    project: &mut SourceZip,
     budget: &mut Budget,
 ) -> Result<Value, String> {
     if project.len() > MAX_ENTRIES {
@@ -179,19 +215,8 @@ pub(crate) fn inspect_project(
         let name = std::str::from_utf8(entry.name_raw())
             .map_err(|_| "project ZIP path is not UTF-8")?
             .to_owned();
+        check_project_path(&name)?;
         validate_entry(&name, entry.is_dir(), &mut names)?;
-        if name.eq_ignore_ascii_case("config.json")
-            || name
-                .split('/')
-                .next()
-                .is_some_and(|root| root.eq_ignore_ascii_case("memory_db"))
-        {
-            // Do not read the entry or print private filenames from the memory store.
-            return Err("project ZIP contains local configuration or memory data".into());
-        }
-        if name.eq_ignore_ascii_case("assets/models/silero_vad.jit") {
-            return Err("project ZIP contains the retired speech model".into());
-        }
         if entry
             .unix_mode()
             .is_some_and(|mode| !matches!(mode & 0o170000, 0 | 0o100000 | 0o040000))

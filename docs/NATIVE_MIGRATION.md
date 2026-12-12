@@ -4,7 +4,7 @@
 
 1.0 开发分支已退役全部受版本控制的 Python 入口、业务源码、测试、工程脚本和依赖清单。当前桌面、服务、数据迁移和本地模型进程使用 Rust 及原生组件。Rust 工具负责执行构建、管理编译进程、核查和清理缓存。PowerShell 负责启动工具、首次构建的空间检查及无需 Cargo 的只读预览。旧配置和数据保持原状。
 
-CI 执行 `cargo xtask zero-python-source --project .` 核对 Git 跟踪路径、清单和锁文件、明确的启动命令和脚本。还会从当前提交导出[项目源码归档](../xtask/NATIVE_DISTRIBUTION.md)，用 `native-project-check` 检查实际导出内容。发布前另用 `zero-python` 核对解压后的便携程序，用 `zero-python-runtime` 核对固定运行包。未检查的上游和嵌套归档仍会阻止运行包检查通过。静态检查无法覆盖运行时动态加载，干净 Windows、真实设备与旧数据副本的验收仍待完成。
+CI 执行 `cargo xtask zero-python-source --project .` 核对 Git 跟踪路径、依赖和启动命令，并用 `native-project-check` 检查实际导出的项目 ZIP。发布前用 `native-sources-check` 检查[完整对应源码](../xtask/NATIVE_DISTRIBUTION.md)，用 `zero-python` 和 `zero-python-runtime` 分别核对解压后的便携程序与独立运行包。第三方随附示例单独计数，未核查的归档会阻止通过。当前模型目录仍引用 0.9 运行包，内嵌的历史项目源码含 125 份 `.py`，不能当作 1.0 的发行材料。干净 Windows、真实设备与旧数据副本的验收仍待完成。
 
 从旧 JSON 迁移时，`ux.aggressive_split` 只有在显式开启且流式、分句都允许时才会启用朗读软分段。旧 JSON 和 TOML 中的参考录音和原文可以在“用参考音频制作专属声音”中直接读取为草稿。JSON 读取根级字段 `sovits_ref_audio_path`、`sovits_prompt_text` 和 `sovits_prompt_lang`。核对路径、文字与语言后再显式导入，旧配置和录音不会被修改。
 

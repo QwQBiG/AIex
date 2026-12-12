@@ -10,8 +10,9 @@ use serde_json::{Value, json};
 use crate::bundle_io::{Result, hash_file, read_json, verify_file, write_json};
 
 pub const RUNTIME_ID: &str = "native-cpu";
-pub const REVISION: &str = "0.9.0-alpha.1";
-pub const RUNTIME_FILE: &str = "AIex-native-cpu-0.9.0-alpha.1-windows-x64.zip";
+// Only newly generated bundles use this revision. The shipped catalog stays
+// pinned to the published runtime until the new assets are available.
+pub const REVISION: &str = "1.0.0-beta.1";
 
 #[derive(Clone, Debug, Deserialize, serde::Serialize)]
 pub struct FileRecord {
@@ -82,7 +83,7 @@ pub fn build(
             manifest: runtime,
             source: PackageSource::Archive {
                 url: format!(
-                    "https://github.com/QwQBiG/AIex/releases/download/v{REVISION}/{RUNTIME_FILE}"
+                    "https://github.com/QwQBiG/AIex/releases/download/v{REVISION}/AIex-native-cpu-{REVISION}-windows-x64.zip"
                 ),
                 bytes,
                 sha256,

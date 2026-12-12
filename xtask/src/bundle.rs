@@ -139,6 +139,22 @@ pub fn build(spec: &Path, output: &Path, manifest_path: &Path) -> Result<(Value,
         ollama_executable: Some("ollama/ollama.exe".into()),
     };
     manifest.validate().map_err(|error| error.to_string())?;
+    if let Some(sources) = &spec.corresponding_sources {
+        if spec.source_tree_dirty {
+            return Err("corresponding sources require a clean source commit".into());
+        }
+        let (_, passed) = crate::sources_build::audit::check(
+            &sources.source,
+            &spec.source_commit,
+            Some(&manifest.artifacts),
+        )?;
+        if !passed {
+            return Err(
+                "corresponding source check did not pass; run native-sources-check for details"
+                    .into(),
+            );
+        }
+    }
     crate::bundle_zip::write_archive(output, &entries)?;
     crate::bundle_zip::verify_archive(output, &manifest.artifacts)?;
     let (bytes, sha256) = hash_file(output)?;

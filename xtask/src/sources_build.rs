@@ -10,6 +10,9 @@ use crate::bundle_zip::Entry;
 use crate::catalog_build::FileRecord;
 use crate::runtime_python_gate::project_source;
 
+#[path = "source_audit.rs"]
+pub(crate) mod audit;
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Spec {
@@ -59,11 +62,10 @@ pub fn build(spec: &Path, output: &Path) -> Result<(Value, bool)> {
     }
     let spec: Spec = read_json(spec)?;
     if spec.schema_version != 1
-        || spec.project_commit.len() != 40
-        || !spec
-            .project_commit
-            .bytes()
-            .all(|byte| byte.is_ascii_hexdigit())
+        || !project_reference(
+            &spec.project_commit,
+            spec.project_archive.source_url.as_deref(),
+        )
     {
         return Err("sources require schema 1 and the exact project commit".into());
     }
@@ -72,6 +74,9 @@ pub fn build(spec: &Path, output: &Path) -> Result<(Value, bool)> {
     check_distribution(&spec.project_archive, &spec.distribution_directory)?;
     if spec.build_materials.is_empty() || spec.build_materials.len() > 64 {
         return Err("sources require an explicit bounded build-material list".into());
+    }
+    for input in &spec.build_materials {
+        material_path(&input.file.path)?;
     }
     for name in [
         "llvm-mingw-20240619-build-llvm.sh",
@@ -135,12 +140,35 @@ pub fn build(spec: &Path, output: &Path) -> Result<(Value, bool)> {
     ))
 }
 
+fn project_reference(commit: &str, url: Option<&str>) -> bool {
+    commit.len() == 40
+        && commit.bytes().all(|byte| byte.is_ascii_hexdigit())
+        && url.is_none_or(|link| link == format!("https://github.com/QwQBiG/AIex/tree/{commit}"))
+}
+
+fn material_path(name: &str) -> Result<&str> {
+    let path = name
+        .strip_prefix("build/")
+        .ok_or("invalid build material path")?;
+    project_source::check_project_path(path)?;
+    ai_ex_model_catalog::validate_relative_path(path).map_err(|_| "invalid build material path")?;
+    Ok(path)
+}
+
 fn check_archives(spec: &Spec) -> Result<(usize, usize)> {
     let native: NativeSources = read_json(&spec.distribution_directory.join("sources.json"))?;
     let rust: RustSources = read_json(&spec.distribution_directory.join("rust-workers.json"))?;
+    check_inventory(&spec.archives, &native, &rust)
+}
+
+fn check_inventory(
+    archives: &[Input],
+    native: &NativeSources,
+    rust: &RustSources,
+) -> Result<(usize, usize)> {
     if native.archives.is_empty()
         || rust.crates.is_empty()
-        || spec.archives.len() != native.archives.len() + rust.crates.len()
+        || archives.len() != native.archives.len() + rust.crates.len()
     {
         return Err(
             "sources must cover every archive in the fixed native and registry inventories".into(),
@@ -148,14 +176,13 @@ fn check_archives(spec: &Spec) -> Result<(usize, usize)> {
     }
     let mut used = HashSet::new();
     for archive in &native.archives {
-        let (index, input) = spec
-            .archives
+        let (index, input) = archives
             .iter()
             .enumerate()
             .find(|(_, input)| {
                 input.source_url.as_deref() == Some(&archive.source_url)
                     && input.file.bytes == archive.bytes
-                    && input.file.sha256 == archive.sha256
+                    && input.file.sha256.eq_ignore_ascii_case(&archive.sha256)
             })
             .ok_or_else(|| format!("missing native source: {}", archive.source_url))?;
         if !input.file.path.starts_with("native/") || !used.insert(index) {
@@ -164,13 +191,15 @@ fn check_archives(spec: &Spec) -> Result<(usize, usize)> {
     }
     for archive in &rust.crates {
         let path = format!("rust/{}-{}.crate", archive.name, archive.version);
-        let (index, _) = spec
-            .archives
+        let (index, _) = archives
             .iter()
             .enumerate()
             .find(|(_, input)| {
                 input.file.path == path
-                    && input.file.sha256 == archive.registry_checksum
+                    && input
+                        .file
+                        .sha256
+                        .eq_ignore_ascii_case(&archive.registry_checksum)
                     && input.source_url.as_deref() == Some(&archive.source_url)
             })
             .ok_or_else(|| format!("missing registry source: {path}"))?;
@@ -194,10 +223,18 @@ fn check_project(input: &Input, commit: &str) -> Result<()> {
 }
 
 pub fn check_project_zip(path: &Path, commit: &str) -> Result<(Value, bool)> {
+    let mut archive = project_source::open_project(path)?;
+    check_project_contents(&mut archive, commit, &mut project_source::Budget::default())
+}
+
+fn check_project_contents(
+    archive: &mut project_source::SourceZip,
+    commit: &str,
+    budget: &mut project_source::Budget,
+) -> Result<(Value, bool)> {
     if commit.len() != 40 || !commit.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return Err("project ZIP requires an exact 40-digit Git commit".into());
     }
-    let mut archive = project_source::open_project(path)?;
     if archive.comment() != commit.as_bytes() {
         return Err("project ZIP must be git archive of the declared commit (ZIP comment)".into());
     }
@@ -230,11 +267,7 @@ pub fn check_project_zip(path: &Path, commit: &str) -> Result<(Value, bool)> {
             return Err(format!("project ZIP lacks {path}"));
         }
     }
-    let mut report = project_source::inspect_project(
-        "project/source.zip",
-        &mut archive,
-        &mut project_source::Budget::default(),
-    )?;
+    let mut report = project_source::inspect_project("project/source.zip", archive, budget)?;
     let clean = report["issues"].as_array().is_some_and(Vec::is_empty);
     let complete = report["uninspected_nested_archives"]
         .as_array()
@@ -250,18 +283,20 @@ pub fn check_project_zip(path: &Path, commit: &str) -> Result<(Value, bool)> {
     Ok((report, clean && complete))
 }
 
+pub(crate) const DISTRIBUTION_FILES: [&str; 7] = [
+    "README.md",
+    "sources.json",
+    "rust-workers.json",
+    "models.json",
+    "runtime-files.json",
+    "materials.json",
+    "ollama-cpu-files.json",
+];
+
 fn check_distribution(input: &Input, directory: &Path) -> Result<()> {
     let mut archive =
         zip::ZipArchive::new(regular_file(&input.source)?).map_err(|e| e.to_string())?;
-    for name in [
-        "README.md",
-        "sources.json",
-        "rust-workers.json",
-        "models.json",
-        "runtime-files.json",
-        "materials.json",
-        "ollama-cpu-files.json",
-    ] {
+    for name in DISTRIBUTION_FILES {
         let expected = hash_file(&directory.join(name))?;
         let mut file = archive
             .by_name(&format!("docs/native-distribution/{name}"))

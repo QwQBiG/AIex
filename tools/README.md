@@ -31,6 +31,7 @@
 | `cargo xtask native-timings <报告.json> ...` | 只读汇总同一组[探针报告的耗时](#汇总文件推理耗时)，不启动模型 |
 | `cargo xtask native-project-check <项目 ZIP> <40 位提交号>` | 只读核对项目归档的提交注释、必要源码、个人数据路径、旧依赖与未检查的内嵌归档 |
 | `cargo xtask native-sources` | 复用项目归档检查，将原生源码、registry 源包、项目源码与必要构建材料归档 |
+| `cargo xtask native-sources-check <对应源码 ZIP> <40 位提交号>` | 在内存中核对归档、依赖锁、构建材料及上游源包，单列未核查的嵌套内容 |
 | `cargo xtask native-bundle` | 固定 worker、DLL、Ollama、许可和对应源码形成 Runtime ZIP 与独立 RuntimeManifest |
 | `cargo xtask native-catalog` | 用实际 Runtime ZIP/Manifest 和固定模型材料生成分发目录，不使用假摘要或浮动输入 |
 | `cargo xtask architecture` | 验证三个 Rust 工作区的内部依赖边界；`--probe-violation` 检查拒绝路径 |
@@ -41,21 +42,21 @@
 | `cargo xtask portable-verify --archive <便携包 ZIP> --evidence-directory <现有目录>` | 在新证据目录中验证解压、摘要、无窗口启动、错误路径和离线回放 |
 | `cargo xtask zero-python-source --project .` | 单独检查 Git 跟踪路径、工作区内对应文件、Cargo 清单和锁文件、脚本与 Rust 中的显式启动命令 |
 | `cargo xtask zero-python --project . --distribution <已解压的便携包目录>` | 检查跟踪文件、Cargo 绑定、明确启动命令、分发文件与 PE 静态导入，列出剩余问题与检查限制 |
-| `cargo xtask zero-python-runtime --catalog <模型目录 JSON> --archive <运行组件 ZIP>` | 只读核对所给目录中的大小与摘要，并检查运行文件名、脚本及 PE 静态导入；嵌套归档不递归检查，会标为未完成 |
+| `cargo xtask zero-python-runtime --catalog <模型目录 JSON> --archive <运行组件 ZIP>` | 核对运行包摘要、脚本、PE 静态导入、工作进程与对应源码 |
 
-原生发行工具的参数、JSON 输入及严格构建顺序统一见[原生发行工具](../xtask/NATIVE_DISTRIBUTION.md)。工具读取显式输入、拒绝覆盖已有输出，不扫描私人模型，不执行或递归展开对应源码归档。源码与最终派生目录有明确分层，避免 Runtime SHA 与源码包循环引用。
+参数、JSON 输入及打包顺序见[原生发行工具](../xtask/NATIVE_DISTRIBUTION.md)。工具读取显式输入，拒绝覆盖已有输出。检查时不扫描私人模型，不执行归档内容，也不将内嵌文件解压到磁盘。
 
 `zero-python-source` 可在打包前独立执行。`passed_for_scope` 表示源码检查通过，未跟踪文件不在范围内。发布时还要用 `zero-python` 检查解压后的便携包，用 `zero-python-runtime` 检查原生运行包。静态检查无法覆盖动态加载、嵌入解释器、间接生成的命令或远端服务，仍须在未安装 Python 的 Windows 上验证构建与离线运行。
 
-运行组件检查只证明所给 ZIP 与所给目录匹配，不验证目录来源；发布前应先核实目录来自预定发行版本。该命令不检查上游源码归档、其他模型包、动态加载或远程服务，不能单独当作全部发行内容通过。源码归档以 `uninspected_source_archives` 列出，其他可识别的嵌套归档以 `uninspected_nested_archives` 列出，两者均返回非零状态；合法模型容器也会列出，需另行核验并处理许可。
+运行包检查要求 ZIP 与所给目录的大小和摘要一致。目录的来源仍需独立核实。标准路径 `sources/corresponding-sources.zip` 会按提交重新做 `native-sources-check`。`project_source_audits` 分开报告项目问题、第三方原始脚本数、构建入口检查和未能解码或核实的归档。其他来源不明的源码和嵌套归档分别列为 `uninspected_source_archives` 与 `uninspected_nested_archives`，都会阻止通过。
 
-当源码归档含 `project/source.zip` 时，`project_source_audits` 会检查项目源码文件名、脚本启动命令、Rust 中的字面量启动命令及 Cargo 的绑定依赖；历史文档提及不会作为命中。除核对运行包清单所需的摘要读取外，所有源码包共享 192 MiB 的附加源码包读取、128 MiB 项目 ZIP、32 MiB 文本和 2 万条目预算，并拒绝重复或不安全的路径。该检查不分析跨文件命令别名或动态生成的命令，也不检查上游源码或项目内部的其他嵌套归档，因此源码包仍列为未检查；输入过大、格式不支持或未包含项目 ZIP 时会报告原因。
+源码包共用 192 MiB 的附加读取、128 MiB 项目 ZIP、32 MiB 项目文本和 2 万条目预算。上游依赖另有累计 40 万条目和 2 GiB 解压量上限，逐个源包读取，只解码一层受支持的内嵌数据。每个源包最多暂存 128 个内嵌文件，合计 16 MiB。大于 8 MiB 的内嵌单流解压结果会被拒绝。具体格式与固定测试样本见[检查结果](../xtask/NATIVE_DISTRIBUTION.md#检查结果)。
 
 ```powershell
 cargo xtask zero-python-runtime --catalog config/native-catalog.json --archive 'D:\Downloads\native-runtime.zip'
 ```
 
-将示例路径替换为实际 ZIP 路径；含空格的路径使用引号。若报告 `incomplete`，表示仍有嵌套归档未检查，不能将其视为 1.0 门禁通过。
+示例使用仓库当前的模型目录。它指向已发布的 0.9 运行包，其中附带旧版项目源码，无法通过 1.0 的检查。验证候选包时请同时替换目录和 ZIP。`failed` 表示存在问题，`incomplete` 表示仍有未检查的内容。
 
 | 工具 | 用途与实际参数 |
 | --- | --- |

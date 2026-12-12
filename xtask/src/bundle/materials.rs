@@ -86,15 +86,7 @@ pub fn append(
         id: "project-MIT".into(),
         source_url: format!("https://github.com/QwQBiG/AIex/blob/{commit}/LICENSE"),
     });
-    for name in [
-        "README.md",
-        "models.json",
-        "materials.json",
-        "runtime-files.json",
-        "ollama-cpu-files.json",
-        "rust-workers.json",
-        "sources.json",
-    ] {
+    for name in crate::sources_build::DISTRIBUTION_FILES {
         let input = directory.join(name);
         let (bytes, sha256) = hash_file(&input)?;
         entries.push(Entry {

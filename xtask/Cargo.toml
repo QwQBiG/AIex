@@ -25,8 +25,9 @@ harness = false
 default = ["distribution"]
 distribution = [
     "dep:ai-ex-inference", "dep:ai-ex-model-catalog", "dep:ai-ex-model-manager",
-    "dep:ai-ex-ollama", "dep:base64", "dep:object", "dep:ring", "dep:serde",
-    "dep:syn", "dep:tokio", "dep:toml", "dep:zip",
+    "dep:ai-ex-ollama", "dep:base64", "dep:bzip2", "dep:flate2", "dep:lzma-rust2",
+    "dep:object", "dep:ring", "dep:serde",
+    "dep:syn", "dep:tar", "dep:tokio", "dep:toml", "dep:zip",
 ]
 
 [dependencies]
@@ -36,11 +37,15 @@ ai-ex-model-manager = { path = "../crates/ai-ex-model-manager", optional = true 
 ai-ex-ollama = { path = "../crates/ai-ex-ollama", optional = true }
 ai-ex-platform-windows = { path = "../crates/ai-ex-platform-windows" }
 base64 = { version = "=0.22.1", optional = true }
+bzip2 = { version = "=0.6.1", optional = true }
+flate2 = { version = "=1.1.9", optional = true }
+lzma-rust2 = { version = "=0.15.8", optional = true, default-features = false, features = ["std", "xz"] }
 object = { version = "=0.37.3", optional = true, default-features = false, features = ["read_core", "pe", "std", "unaligned"] }
 ring = { version = "0.17.14", optional = true }
 serde = { workspace = true, optional = true }
 serde_json.workspace = true
 syn = { version = "=2.0.119", optional = true, features = ["full", "visit"] }
+tar = { version = "=0.4.46", optional = true, default-features = false }
 tokio = { workspace = true, optional = true }
 toml = { workspace = true, optional = true }
 zip = { version = "=2.6.1", optional = true, default-features = false, features = ["deflate"] }
