@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use crate::bundle_io::{Result, hash_file, hash_reader, read_json, regular_file, verify_file};
 use crate::bundle_zip::Entry;
 use crate::catalog_build::FileRecord;
+use crate::runtime_python_gate::project_source;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -181,9 +182,22 @@ fn check_archives(spec: &Spec) -> Result<(usize, usize)> {
 }
 
 fn check_project(input: &Input, commit: &str) -> Result<()> {
+    if input.file.path != "project/source.zip" {
+        return Err("project sources must be stored at project/source.zip".into());
+    }
     verify_file(&input.source, input.file.bytes, &input.file.sha256)?;
-    let mut archive =
-        zip::ZipArchive::new(regular_file(&input.source)?).map_err(|e| e.to_string())?;
+    let (_, passed) = check_project_zip(&input.source, commit)?;
+    if !passed {
+        return Err("project ZIP contains forbidden inputs or uninspected archives; run native-project-check for details".into());
+    }
+    Ok(())
+}
+
+pub fn check_project_zip(path: &Path, commit: &str) -> Result<(Value, bool)> {
+    if commit.len() != 40 || !commit.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("project ZIP requires an exact 40-digit Git commit".into());
+    }
+    let mut archive = project_source::open_project(path)?;
     if archive.comment() != commit.as_bytes() {
         return Err("project ZIP must be git archive of the declared commit (ZIP comment)".into());
     }
@@ -202,6 +216,8 @@ fn check_project(input: &Input, commit: &str) -> Result<()> {
         "docs/NATIVE_WORKERS.md",
         "xtask/Cargo.toml",
         "xtask/src/main.rs",
+        "xtask/src/lib.rs",
+        "xtask/src/dev_main.rs",
         "xtask/src/sources_build.rs",
         "docs/native-distribution/sources.json",
         "docs/native-distribution/rust-workers.json",
@@ -214,7 +230,24 @@ fn check_project(input: &Input, commit: &str) -> Result<()> {
             return Err(format!("project ZIP lacks {path}"));
         }
     }
-    Ok(())
+    let mut report = project_source::inspect_project(
+        "project/source.zip",
+        &mut archive,
+        &mut project_source::Budget::default(),
+    )?;
+    let clean = report["issues"].as_array().is_some_and(Vec::is_empty);
+    let complete = report["uninspected_nested_archives"]
+        .as_array()
+        .is_some_and(Vec::is_empty);
+    report["project_commit"] = json!(commit);
+    report["status"] = json!(if !clean {
+        "failed"
+    } else if !complete {
+        "incomplete"
+    } else {
+        "passed_for_scope"
+    });
+    Ok((report, clean && complete))
 }
 
 fn check_distribution(input: &Input, directory: &Path) -> Result<()> {
@@ -274,6 +307,8 @@ mod tests {
             "docs/NATIVE_WORKERS.md",
             "xtask/Cargo.toml",
             "xtask/src/main.rs",
+            "xtask/src/lib.rs",
+            "xtask/src/dev_main.rs",
             "xtask/src/sources_build.rs",
             "docs/native-distribution/sources.json",
             "docs/native-distribution/rust-workers.json",
@@ -284,7 +319,13 @@ mod tests {
         ] {
             zip.start_file(path, zip::write::SimpleFileOptions::default())
                 .unwrap();
-            zip.write_all(b"synthetic source fixture").unwrap();
+            if path.ends_with(".rs") {
+                zip.write_all(b"// synthetic source fixture").unwrap();
+            } else if path.ends_with(".toml") || path.ends_with(".lock") {
+                zip.write_all(b"# synthetic manifest").unwrap();
+            } else {
+                zip.write_all(b"synthetic source fixture").unwrap();
+            }
         }
         zip.finish().unwrap();
         let (bytes, sha256) = hash_file(&source).unwrap();
@@ -299,6 +340,25 @@ mod tests {
         };
         check_project(&input, &commit).unwrap();
         assert!(check_project(&input, &"2".repeat(40)).is_err());
+        for (name, expected) in [
+            ("src/legacy.py", "failed"),
+            ("assets/unknown.zip", "incomplete"),
+        ] {
+            let path = root.join(format!("{expected}.zip"));
+            let mut original = zip::ZipArchive::new(regular_file(&input.source).unwrap()).unwrap();
+            let mut copy = zip::ZipWriter::new(crate::bundle_io::create_new(&path).unwrap());
+            copy.set_comment(commit.clone());
+            for i in 0..original.len() {
+                copy.raw_copy_file(original.by_index(i).unwrap()).unwrap();
+            }
+            copy.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            copy.write_all(b"test").unwrap();
+            copy.finish().unwrap();
+            let (report, passed) = check_project_zip(&path, &commit).unwrap();
+            assert!(!passed);
+            assert_eq!(report["status"], expected);
+        }
         let recursive_source = root.join("recursive-project.zip");
         let mut recursive_zip =
             zip::ZipWriter::new(crate::bundle_io::create_new(&recursive_source).unwrap());

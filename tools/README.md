@@ -29,7 +29,8 @@
 | `cargo xtask native-verify` | 固定模型文件的大小、SHA256 与路径验证；见[文件验证](../docs/NATIVE_WORKERS.md#文件校验) |
 | `cargo xtask native-probe` | 显式启动自有 worker、请求/取消/退出及文件音频检查；见[进程探针](../docs/NATIVE_WORKERS.md#stdio-探针)，不会打开音频设备 |
 | `cargo xtask native-timings <报告.json> ...` | 只读汇总同一组[探针报告的耗时](#汇总文件推理耗时)，不启动模型 |
-| `cargo xtask native-sources` | 明确输入的原生源码、registry 源包、项目 Git 源码与必要构建材料归档 |
+| `cargo xtask native-project-check <项目 ZIP> <40 位提交号>` | 只读核对项目归档的提交注释、必要源码、个人数据路径、旧依赖与未检查的内嵌归档 |
+| `cargo xtask native-sources` | 复用项目归档检查，将原生源码、registry 源包、项目源码与必要构建材料归档 |
 | `cargo xtask native-bundle` | 固定 worker、DLL、Ollama、许可和对应源码形成 Runtime ZIP 与独立 RuntimeManifest |
 | `cargo xtask native-catalog` | 用实际 Runtime ZIP/Manifest 和固定模型材料生成分发目录，不使用假摘要或浮动输入 |
 | `cargo xtask architecture` | 验证三个 Rust 工作区的内部依赖边界；`--probe-violation` 检查拒绝路径 |

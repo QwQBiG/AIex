@@ -11,7 +11,7 @@ use zip::ZipArchive;
 use crate::bundle_io::{hash_reader, read_json, regular_file};
 
 #[path = "runtime_python_project_source.rs"]
-mod project_source;
+pub(crate) mod project_source;
 
 const MAX_INSPECTED_FILE_BYTES: u64 = 128 * 1024 * 1024;
 

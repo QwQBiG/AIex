@@ -41,6 +41,14 @@ jobs:
       - name: Check tracked source dependencies
         run: cargo run --locked -p xtask -- zero-python-source --project .
 
+      - name: Verify the project ZIP without extracting it
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'project-source.zip'
+          git archive --format=zip --output="$archive" HEAD -- . ':(exclude)config/native-catalog.json'
+          if ($LASTEXITCODE -ne 0) { throw 'Source export failed' }
+          cargo run --locked -p xtask -- native-project-check "$archive" "$env:GITHUB_SHA"
+
       - name: Enforce crate dependency boundaries
         shell: pwsh
         run: ./tools/check_architecture.ps1

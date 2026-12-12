@@ -91,6 +91,9 @@ fn project_python_and_launches_are_reported_but_upstream_is_not_claimed() {
 #[test]
 fn rejects_unsafe_names_duplicates_and_excessive_work() {
     for project in [
+        zip(&[("Config.JSON", b"local settings")]),
+        zip(&[("MEMORY_DB/backups/example.json.gz", b"private")]),
+        zip(&[("assets/models/silero_vad.jit", b"old model")]),
         zip(&[("../escape.py", b"x")]),
         zip(&[("Readme.md", b"x"), ("README.md", b"x")]),
         zip(&[("large.rs", &vec![b'x'; MAX_TEXT_BYTES as usize + 1])]),

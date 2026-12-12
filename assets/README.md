@@ -1,5 +1,7 @@
 # 资源文件目录 (assets/)
 
+> 以下内容是旧版资源说明，原有启动命令和模型加载示例已退役。当前人物素材见[桌面资源](../crates/ai-ex-desktop/assets/oc-01/README.md)，模型和声音通过[桌面向导](../docs/DESKTOP_USER_GUIDE.md)准备。
+
 ## 📁 目录概述
 本目录包含 AI VTuber 系统运行所需的所有静态资源文件，包括音频缓存、模型文件、游戏模板、图标资源等。
 

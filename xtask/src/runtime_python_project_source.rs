@@ -13,7 +13,7 @@ const MAX_ENTRIES: usize = 20_000;
 const MAX_TEXT_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_TEXT_TOTAL: u64 = 32 * 1024 * 1024;
 
-pub(super) struct Budget {
+pub(crate) struct Budget {
     sources_left: u64,
     projects_left: u64,
     text_left: u64,
@@ -140,15 +140,32 @@ pub(super) fn inspect(
     if project.len() as u64 != expected_size {
         return Err("project source ZIP size does not match its entry".into());
     }
-    inspect_project(archive_name, project, budget)
+    let mut project = bounded_zip(project).map_err(|error| format!("project ZIP: {error}"))?;
+    inspect_project(archive_name, &mut project, budget)
 }
 
-fn inspect_project(
+pub(crate) fn open_project(path: &Path) -> Result<ZipArchive<Cursor<Vec<u8>>>, String> {
+    let input = crate::bundle_io::regular_file(path)?;
+    let size = input.metadata().map_err(|error| error.to_string())?.len();
+    if size > MAX_PROJECT_BYTES {
+        return Err("project source ZIP exceeds inspection limit".into());
+    }
+    let mut data = Vec::with_capacity(size as usize);
+    input
+        .take(size + 1)
+        .read_to_end(&mut data)
+        .map_err(|error| error.to_string())?;
+    if data.len() as u64 != size {
+        return Err("project ZIP size changed during inspection".into());
+    }
+    bounded_zip(data)
+}
+
+pub(crate) fn inspect_project(
     archive_name: &str,
-    data: Vec<u8>,
+    project: &mut ZipArchive<Cursor<Vec<u8>>>,
     budget: &mut Budget,
 ) -> Result<Value, String> {
-    let mut project = bounded_zip(data).map_err(|error| format!("project ZIP: {error}"))?;
     if project.len() > MAX_ENTRIES {
         return Err("project ZIP exceeds entry limit".into());
     }
@@ -163,6 +180,18 @@ fn inspect_project(
             .map_err(|_| "project ZIP path is not UTF-8")?
             .to_owned();
         validate_entry(&name, entry.is_dir(), &mut names)?;
+        if name.eq_ignore_ascii_case("config.json")
+            || name
+                .split('/')
+                .next()
+                .is_some_and(|root| root.eq_ignore_ascii_case("memory_db"))
+        {
+            // Do not read the entry or print private filenames from the memory store.
+            return Err("project ZIP contains local configuration or memory data".into());
+        }
+        if name.eq_ignore_ascii_case("assets/models/silero_vad.jit") {
+            return Err("project ZIP contains the retired speech model".into());
+        }
         if entry
             .unix_mode()
             .is_some_and(|mode| !matches!(mode & 0o170000, 0 | 0o100000 | 0o040000))

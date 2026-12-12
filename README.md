@@ -207,4 +207,4 @@ flowchart LR
 - [记忆工作台](docs/MEMORY_WORKSPACE.md) · [人格与记忆](docs/PERSONA_MEMORY.md) · [控制协议](docs/CONTROL_PROTOCOL.md) · [插件协议](docs/PLUGIN_PROTOCOL.md)
 - [开发约定](CONTRIBUTING.md) · [文档索引](docs/README.md) · [后续路线](docs/DIGITAL_HUMAN_ROADMAP.md)
 
-旧 `main.py`、`src/` 和 Python 文档保留为历史行为参考，不属于当前 Rust 启动路径；迁移记录见[技术基线](docs/CORE_TECHNICAL_BASELINE.md)与[退役计划](docs/LEGACY_RETIREMENT.md)。
+旧版源码可从提交 `9ff6f1a` 查阅。[退役记录](docs/LEGACY_RETIREMENT.md)列出旧模块对应的 Rust 入口和待验收项目。旧安装文档仅供追溯历史行为。

@@ -1,5 +1,7 @@
 # Model Storage Directory
 
+> Historical reference. The current desktop uses the [native model setup](../../docs/DESKTOP_USER_GUIDE.md). The legacy speech model stays in the checkout and is excluded from source exports.
+
 This directory contains cached models for the Full-Duplex Conversational Engine.
 
 ## Directory Structure

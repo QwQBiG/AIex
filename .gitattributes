@@ -2,6 +2,11 @@
 /.gitattributes text eol=lf
 /.gitignore text eol=lf
 /LICENSE text eol=lf
+# Never export local state or the retired speech model in source snapshots.
+/config.json export-ignore
+/memory_db export-ignore
+/memory_db/** export-ignore
+/assets/models/silero_vad.jit export-ignore
 docs/native-distribution/** text eol=lf
 # Preserve whitespace in upstream notices covered by distribution digests.
 docs/native-distribution/licenses/** -whitespace
