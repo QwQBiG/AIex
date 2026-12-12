@@ -6,6 +6,8 @@ on:
     branches: [codex/zero-python]
     paths:
       - '.github/workflows/portable.yml'
+      - '.github/actions/prepare-sherpa/action.yml'
+      - 'native-workers/**'
       - 'xtask/src/portable*.rs'
       - 'xtask/src/python_gate.rs'
       - 'config/ai-ex.portable.example.toml'
@@ -52,7 +54,7 @@ jobs:
           foreach ($path in $paths) {
             if ($path -ne $shortcut) { throw "Unexpected interpreter or runtime: $path" }
           }
-          foreach ($mount in 'C:\rust','C:\vc','C:\compiler-crt','C:\sdk-bin','C:\sdk-lib','C:\sdk-include','C:\job') {
+          foreach ($mount in 'C:\rust','C:\vc','C:\compiler-crt','C:\sdk-bin','C:\sdk-lib','C:\sdk-include','C:\job','C:\sherpa') {
             if (Test-Path -LiteralPath $mount) {
               & where.exe /R $mount *ython*.exe *ython*.dll
               if ($LASTEXITCODE -ne 1) { throw "Unexpected runtime or inspection error in $mount" }
@@ -66,6 +68,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'Base image check failed' }
           "INVENTORY_PROBE=$encoded" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
 
+      - uses: ./.github/actions/prepare-sherpa
+
       - name: Prepare a source snapshot and locked dependencies
         shell: pwsh
         run: |
@@ -77,7 +81,7 @@ jobs:
           git archive --format=zip --output="$snapshot" HEAD
           if ($LASTEXITCODE) { throw 'Source export failed' }
           Expand-Archive -LiteralPath $snapshot -DestinationPath (Join-Path $root 'src')
-          foreach ($manifest in 'Cargo.toml','crates/ai-ex-desktop/Cargo.toml') {
+          foreach ($manifest in 'Cargo.toml','crates/ai-ex-desktop/Cargo.toml','native-workers/Cargo.toml') {
             cargo +1.96.0 fetch --locked --target x86_64-pc-windows-msvc --manifest-path $manifest
             if ($LASTEXITCODE) { throw "Dependency preparation failed for $manifest" }
           }
@@ -111,12 +115,14 @@ jobs:
             '-v',"${root}:C:\job",'-v',"$($out.FullName):C:\out",
             '-v',"${rust}:C:\rust:ro",'-v',"${vc}:C:\vc:ro",
             '-v',"$($redist.FullName):C:\compiler-crt:ro",
+            '-v',"$($env:SHERPA_ONNX_LIB_DIR):C:\sherpa:ro",
             '-v',"$kits\bin\$sdk\x64:C:\sdk-bin:ro",'-v',"$kits\Lib\${sdk}:C:\sdk-lib:ro",
             '-v',"$kits\Include\${sdk}:C:\sdk-include:ro",
             '-w','C:\job\src','-e','CARGO_HOME=C:\job\cargo','-e','CARGO_NET_OFFLINE=true',
             '-e','CARGO_BUILD_JOBS=4','-e','CARGO_INCREMENTAL=0','-e','VSCMD_ARG_TGT_ARCH=x64',
             '-e','RUSTFLAGS=-C target-feature=+crt-static',
             '-e','CC=cl.exe','-e','CXX=cl.exe','-e','AR=lib.exe',
+            '-e','RC=C:\sdk-bin\rc.exe','-e','SHERPA_ONNX_LIB_DIR=C:\sherpa',
             '-e',"PATH=C:\rust\bin;C:\vc\bin\Hostx64\x64;C:\sdk-bin;C:\compiler-crt;C:\Windows\System32;C:\Windows",
             '-e',"LIB=C:\vc\lib\x64;C:\sdk-lib\um\x64;C:\sdk-lib\ucrt\x64",
             '-e',"INCLUDE=C:\vc\include;C:\sdk-include\um;C:\sdk-include\shared;C:\sdk-include\ucrt",
@@ -126,9 +132,39 @@ jobs:
           if ($LASTEXITCODE) { throw 'Build environment check failed' }
           docker @options C:\rust\bin\cargo.exe build --offline --locked -p xtask --bin xtask
           if ($LASTEXITCODE) { throw 'Offline release tool build failed' }
-          docker @options C:\job\src\target\debug\xtask.exe portable-build --project C:\job\src --output C:\out --jobs 4 --minimum-free-gib 2 --offline
-          if ($LASTEXITCODE) { throw 'Offline package build failed' }
           Copy-Item -LiteralPath (Join-Path $root 'src\target\debug\xtask.exe') -Destination $out.FullName
+          docker @options C:\out\xtask.exe dev --project C:\job\src --workspace native --task build --release --jobs 4 --minimum-free-gib 2 --offline
+          if ($LASTEXITCODE) { throw 'Offline worker build failed' }
+          docker @options C:\out\xtask.exe portable-build --project C:\job\src --output C:\out --jobs 4 --minimum-free-gib 2 --offline
+          if ($LASTEXITCODE) { throw 'Offline package build failed' }
+
+      - name: Start each isolated worker offline and verify configuration rejection
+        shell: pwsh
+        run: |
+          $release = Join-Path $env:RUNNER_TEMP 'portable-build\src\target\release'
+          $metadata = Get-Content -LiteralPath 'docs/native-distribution/runtime-files.json' -Encoding UTF8 -Raw | ConvertFrom-Json
+          $sherpa = @($metadata.runtimes | Where-Object { $_.id -eq 'sherpa-onnx' -and $_.version -eq '1.13.8' })
+          if ($sherpa.Count -ne 1 -or $sherpa[0].files.Count -ne 4) { throw 'Unexpected Sherpa library inventory' }
+          $PSNativeCommandUseErrorActionPreference = $false
+          foreach ($backend in 'sherpa','bge','qwen') {
+            $directory = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "verify-$backend")
+            $exe = "ai-ex-native-$backend-worker.exe"
+            Copy-Item -LiteralPath (Join-Path $release $exe) -Destination $directory.FullName
+            if ($backend -eq 'sherpa') {
+              foreach ($file in $sherpa[0].files) {
+                if ($file.path -notmatch '^[a-zA-Z0-9_-]+\.dll$') { throw 'Invalid library name' }
+                $path = Join-Path $env:SHERPA_ONNX_LIB_DIR $file.path
+                if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $file.sha256) { throw 'Library hash mismatch' }
+                Copy-Item -LiteralPath $path -Destination $directory.FullName
+              }
+            }
+            $result = docker run --rm --isolation process --network none -v "$($directory.FullName):C:\worker:ro" $env:BASE_IMAGE "C:\worker\$exe" --config relative.json 2>&1
+            if ($LASTEXITCODE -ne 1 -or "$result" -notmatch 'Configuration: worker config must be absolute') {
+              throw "$backend did not reject the relative config as expected: $result"
+            }
+            "Verified offline worker startup and configuration rejection: $backend"
+          }
+          exit 0
 
       - name: Verify the ZIP in a fresh offline container without development mounts
         shell: pwsh

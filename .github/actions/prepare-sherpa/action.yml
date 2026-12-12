@@ -1,0 +1,24 @@
+name: Prepare Sherpa for Windows
+description: Check the pinned Windows x64 CPU archive and expose its library directory.
+runs:
+  using: composite
+  steps:
+    - name: Prepare fixed Sherpa runtime
+      shell: pwsh
+      run: |
+        $archive = Join-Path $env:RUNNER_TEMP 'sherpa-1.13.8.tar.bz2'
+        $url = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-win-x64-shared-MT-Release-lib.tar.bz2'
+        Invoke-WebRequest -Uri $url -OutFile $archive
+        $expected = 'b8eedf41bd6d3779218887b48367bb7a3ece5aaa7667f01f69ee823a12b0a9e7'
+        if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {
+          throw 'Sherpa runtime digest mismatch'
+        }
+        $root = Join-Path $env:RUNNER_TEMP 'sherpa-1.13.8'
+        New-Item -ItemType Directory -Path $root | Out-Null
+        tar -xf $archive -C $root
+        if ($LASTEXITCODE -ne 0) { throw 'Sherpa extraction failed' }
+        $library = Join-Path $root 'sherpa-onnx-v1.13.8-win-x64-shared-MT-Release-lib/lib'
+        if (-not (Test-Path -LiteralPath (Join-Path $library 'sherpa-onnx-c-api.dll'))) {
+          throw 'Sherpa library missing'
+        }
+        "SHERPA_ONNX_LIB_DIR=$library" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
