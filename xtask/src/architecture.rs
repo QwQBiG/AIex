@@ -32,6 +32,8 @@ fn policy() -> Policy {
         (
             "xtask",
             &[
+                "ai-ex-control",
+                "ai-ex-domain",
                 "ai-ex-inference",
                 "ai-ex-model-catalog",
                 "ai-ex-model-manager",

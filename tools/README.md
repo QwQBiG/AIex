@@ -39,12 +39,12 @@
 | `cargo xtask control-token --path <新文件>` | 创建控制令牌并拒绝覆盖；只有明确追加 `--force` 才轮换已有令牌 |
 | `cargo xtask portable-inspect <便携包 ZIP>` | 只读检查历史版本目录结构和 ZIP 条目；完整运行验证仍使用下面的便携包验证器 |
 | `cargo xtask portable-build --project . --output <目录>` | 检查输出冲突，按两个工作区 release 构建并打包；支持 `--offline`、`--skip-build`、`--jobs` 和 `--minimum-free-gib` |
-| `cargo xtask portable-verify --archive <便携包 ZIP> --evidence-directory <现有目录>` | 在新证据目录中验证解压、摘要、无窗口启动、错误路径和离线回放 |
+| `cargo xtask portable-verify [--check-restart] --archive <便携包 ZIP> --evidence-directory <现有目录>` | 校验可信包、无窗口启动、错误路径与离线回放，可选验证服务重启和记忆恢复 |
 | `cargo xtask zero-python-source --project .` | 单独检查 Git 跟踪路径、工作区内对应文件、Cargo 清单和锁文件、脚本与 Rust 中的显式启动命令 |
 | `cargo xtask zero-python --project . --distribution <已解压的便携包目录>` | 检查跟踪文件、Cargo 绑定、明确启动命令、分发文件与 PE 静态导入，列出剩余问题与检查限制 |
 | `cargo xtask zero-python-runtime --catalog <模型目录 JSON> --archive <运行组件 ZIP>` | 核对运行包摘要、脚本、PE 静态导入、工作进程与对应源码 |
 
-参数、JSON 输入及打包顺序见[原生发行工具](../xtask/NATIVE_DISTRIBUTION.md)。工具读取显式输入，拒绝覆盖已有输出。检查时不扫描私人模型，不执行归档内容，也不将内嵌文件解压到磁盘。
+参数、JSON 输入及打包顺序见[原生发行工具](../xtask/NATIVE_DISTRIBUTION.md)。原生源码和运行包静态检查只读取指定归档，不执行或落盘其中的文件。便携版打包与 `portable-verify` 会启动程序，只对可信构建使用。
 
 `zero-python-source` 可在打包前独立执行。`passed_for_scope` 表示源码检查通过，未跟踪文件不在范围内。发布时还要用 `zero-python` 检查解压后的便携包，用 `zero-python-runtime` 检查原生运行包。静态检查无法覆盖动态加载、嵌入解释器、间接生成的命令或远端服务，仍须在未安装 Python 的 Windows 上验证构建与离线运行。
 
@@ -97,7 +97,15 @@ pwsh -NoProfile -File tools/package_windows.ps1
 pwsh -NoProfile -File tools/verify_windows_portable.ps1 -ArchivePath $archivePath
 ```
 
-验证入口需要 Rust 构建环境；已有构建结果时，也可直接运行 `target/debug/xtask.exe portable-verify --archive <便携包 ZIP> --evidence-directory <现有目录>`，无需调用 Cargo。验证在中文和空格目录中解压，只检查公开分发模板与离线回放；缺少服务程序应明确报错。证据、解压目录与 JSON 报告保留在唯一子目录，不覆盖旧证据，也不清理用户文件。真实窗口、模型和设备仍按整体验收流程测试。
+已有验证工具时可以直接运行下列命令，验证机无需安装 Cargo。去掉 `--check-restart` 可跳过合成记忆测试。
+
+```powershell
+.\target\debug\xtask.exe portable-verify --check-restart --archive $archivePath --evidence-directory $env:TEMP
+```
+
+工具从同目录的 `.zip.sha256` 校验文件名和摘要。缺少摘要时，报告的 `checksumVerified` 为 `false`。解压前核对可用空间，计入缺件测试副本并预留 64 MiB。单个文件上限为 256 MiB，便携包总解压上限为 512 MiB。模型及运行库单独分发。
+
+工具在中文和空格目录中解压，启动前检查分发文件和 PE 导入。随后从其他工作目录用精简 PATH 验证安装、离线回放与缺少服务程序时的错误。重启测试在独立目录启动两次受管服务，只连接本机模拟的健康检查接口，核对实例已更换、两次正常退出和一条合成记忆完整恢复。证据目录保留解压副本和 `verification.json`。真实窗口、模型、设备和旧库副本仍按整体验收流程测试。
 
 ## 架构检查的回归入口
 

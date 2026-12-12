@@ -24,6 +24,7 @@ harness = false
 [features]
 default = ["distribution"]
 distribution = [
+    "dep:ai-ex-control", "dep:ai-ex-domain",
     "dep:ai-ex-inference", "dep:ai-ex-model-catalog", "dep:ai-ex-model-manager",
     "dep:ai-ex-ollama", "dep:base64", "dep:bzip2", "dep:flate2", "dep:lzma-rust2",
     "dep:object", "dep:ring", "dep:serde",
@@ -31,6 +32,8 @@ distribution = [
 ]
 
 [dependencies]
+ai-ex-control = { path = "../crates/ai-ex-control", optional = true }
+ai-ex-domain = { path = "../crates/ai-ex-domain", optional = true }
 ai-ex-inference = { path = "../crates/ai-ex-inference", optional = true }
 ai-ex-model-catalog = { path = "../crates/ai-ex-model-catalog", optional = true }
 ai-ex-model-manager = { path = "../crates/ai-ex-model-manager", optional = true }

@@ -16,6 +16,10 @@ mod encoding;
 mod listener;
 mod spawn;
 
+/// Verify a live child's IPv4 loopback listener before sending credentials.
+/// The caller retains the process handle for the duration of the check.
+pub use listener::owned as owns_loopback_listener;
+
 /// The job handle is never inherited. Closing its last handle kills all members.
 pub struct OwnedJobProcess {
     job: OwnedHandle,

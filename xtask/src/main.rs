@@ -83,8 +83,11 @@ async fn main() -> ExitCode {
             portable_verify_archive::inspect_path(Path::new(archive))
         }
         [command, options @ ..] if command == "portable-verify" => {
-            command_paths(options, &["--archive", "--evidence-directory"])
-                .and_then(|paths| portable_verify::verify(&paths[0], &paths[1]))
+            let restart = options.first().is_some_and(|arg| arg == "--check-restart");
+            match command_paths(&options[usize::from(restart)..], &["--archive", "--evidence-directory"]) {
+                Ok(paths) => portable_verify::verify(&paths[0], &paths[1], restart).await,
+                Err(error) => Err(error),
+            }
         }
         [command, options @ ..] if command == "native-bundle" => {
             command_paths(options, &["--spec", "--output", "--manifest"])
@@ -116,7 +119,7 @@ async fn main() -> ExitCode {
             command_paths(options, &["--catalog", "--archive"])
                 .and_then(|paths| runtime_python_gate::check(&paths[0], &paths[1]))
         }
-        _ => Err("usage: cargo xtask architecture [--probe-violation] | dev-plan --project <directory> [options] | dev --project <directory> [options] | cache-inventory --project <directory> | cache-clean --project <directory> --apply | control-token --path <file> [--force] | portable-inspect <archive.zip> | portable-verify --archive <zip> --evidence-directory <directory> | portable --project <directory> --output <directory> [--offline] | portable-build --project <directory> --output <directory> [--offline] [--skip-build] [--jobs N] [--minimum-free-gib N] | zero-python-source --project <directory> | zero-python --project <directory> --distribution <extracted-directory> | zero-python-runtime --catalog <json> --archive <zip> | native-verify <manifest.json> <directory> | native-probe <spec.json> | native-timings <report.json>... | native-bundle --spec <input.json> --output <new.zip> --manifest <new.json> | native-catalog --distribution <directory> --runtime-manifest <json> --runtime-zip <zip> --output <new.json> | native-project-check <project.zip> <commit> | native-sources-check <sources.zip> <commit> | native-sources --spec <input.json> --output <new.zip>".into()),
+        _ => Err("usage: cargo xtask architecture [--probe-violation] | dev-plan --project <directory> [options] | dev --project <directory> [options] | cache-inventory --project <directory> | cache-clean --project <directory> --apply | control-token --path <file> [--force] | portable-inspect <archive.zip> | portable-verify [--check-restart] --archive <zip> --evidence-directory <directory> | portable --project <directory> --output <directory> [--offline] | portable-build --project <directory> --output <directory> [--offline] [--skip-build] [--jobs N] [--minimum-free-gib N] | zero-python-source --project <directory> | zero-python --project <directory> --distribution <extracted-directory> | zero-python-runtime --catalog <json> --archive <zip> | native-verify <manifest.json> <directory> | native-probe <spec.json> | native-timings <report.json>... | native-bundle --spec <input.json> --output <new.zip> --manifest <new.json> | native-catalog --distribution <directory> --runtime-manifest <json> --runtime-zip <zip> --output <new.json> | native-project-check <project.zip> <commit> | native-sources-check <sources.zip> <commit> | native-sources --spec <input.json> --output <new.zip>".into()),
     };
     let (report, passed) = match result {
         Ok(result) => result,

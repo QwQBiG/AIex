@@ -6,6 +6,12 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
+// Models and native runtimes travel separately from the portable application.
+pub(crate) const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_PACKAGE_BYTES: u64 = 512 * 1024 * 1024;
+pub(crate) const INCOMPLETE_FILES: [&str; 3] =
+    ["AIex.exe", "AIex.portable", "data/ai-ex.local.toml"];
+
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct ArchiveLayout {
     pub(crate) name: String,
@@ -14,6 +20,8 @@ pub(crate) struct ArchiveLayout {
     pub(crate) requires_license: bool,
     pub(crate) requires_platform: bool,
     pub(crate) file_count: usize,
+    pub(crate) extracted_bytes: u64,
+    pub(crate) incomplete_bytes: u64,
 }
 
 pub(crate) fn inspect_path(path: &Path) -> Result<(Value, bool), String> {
@@ -25,7 +33,7 @@ pub(crate) fn inspect_path(path: &Path) -> Result<(Value, bool), String> {
         std::fs::File::open(path).map_err(|error| format!("cannot open archive: {error}"))?;
     let layout = inspect(file, filename)?;
     Ok((
-        json!({"status": "passed", "scope": "archive structure only", "name": layout.name, "version": layout.version, "file_count": layout.file_count, "requires_migrator": layout.requires_migrator, "requires_license": layout.requires_license, "requires_platform": layout.requires_platform}),
+        json!({"status": "passed", "scope": "archive structure only", "name": layout.name, "version": layout.version, "extracted_bytes": layout.extracted_bytes, "file_count": layout.file_count, "requires_migrator": layout.requires_migrator, "requires_license": layout.requires_license, "requires_platform": layout.requires_platform}),
         true,
     ))
 }
@@ -127,6 +135,13 @@ pub(crate) fn check_directory_entries<R: Read + Seek>(
     Ok(())
 }
 
+fn add_size(total: u64, bytes: u64) -> Result<u64, String> {
+    if bytes > MAX_FILE_BYTES || total > MAX_PACKAGE_BYTES - bytes {
+        return Err("Portable archive exceeds the extraction limit".into());
+    }
+    Ok(total + bytes)
+}
+
 pub(crate) fn inspect<R: Read + Seek>(
     mut reader: R,
     filename: &str,
@@ -137,6 +152,8 @@ pub(crate) fn inspect<R: Read + Seek>(
         .ok_or("Invalid archive filename")?;
     let expected = expected_files(numeric);
     let mut files = BTreeSet::new();
+    let mut extracted_bytes = 0;
+    let mut incomplete_bytes = 0;
     let archive =
         zip::ZipArchive::new(&mut reader).map_err(|error| format!("Invalid ZIP: {error}"))?;
     let directory_start = archive.central_directory_start();
@@ -161,6 +178,9 @@ pub(crate) fn inspect<R: Read + Seek>(
             return Err("Archive entry is outside the expected package directory".into());
         }
         if entry.is_dir() || path.ends_with('/') {
+            if entry.size() != 0 {
+                return Err("Portable directory entry contains data".into());
+            }
             if path != format!("{name}/") && path != format!("{name}/data/") {
                 return Err("Archive contains an unexpected directory".into());
             }
@@ -169,6 +189,10 @@ pub(crate) fn inspect<R: Read + Seek>(
         let relative = &path[name.len() + 1..];
         if !expected.contains(relative) || !files.insert(relative.to_owned()) {
             return Err("Archive contains an unexpected or duplicate file".into());
+        }
+        extracted_bytes = add_size(extracted_bytes, entry.size())?;
+        if INCOMPLETE_FILES.contains(&relative) {
+            incomplete_bytes += entry.size();
         }
     }
     if files.len() != expected.len() {
@@ -181,6 +205,8 @@ pub(crate) fn inspect<R: Read + Seek>(
         requires_license: numeric >= [0, 9, 0],
         requires_platform: numeric >= [0, 10, 0],
         file_count: files.len(),
+        extracted_bytes,
+        incomplete_bytes,
     })
 }
 
@@ -209,6 +235,17 @@ mod tests {
             .into_iter()
             .map(|file| format!("{root}/{file}"))
             .collect()
+    }
+
+    #[test]
+    fn expansion_limit_covers_individual_entries_and_the_package() {
+        assert_eq!(
+            add_size(MAX_FILE_BYTES, MAX_FILE_BYTES).unwrap(),
+            MAX_PACKAGE_BYTES
+        );
+        assert!(add_size(0, MAX_FILE_BYTES + 1).is_err());
+        assert!(add_size(MAX_PACKAGE_BYTES, 1).is_err());
+        assert!(add_size(1, u64::MAX).is_err());
     }
 
     #[test]
@@ -249,6 +286,8 @@ mod tests {
         ] {
             let result = inspect(archive(&entries(filename, numeric)), filename).unwrap();
             assert_eq!(result.file_count, count);
+            assert_eq!(result.extracted_bytes, count as u64 * 7);
+            assert_eq!(result.incomplete_bytes, 3 * 7);
             assert_eq!(result.requires_migrator, migrator);
             assert_eq!(result.requires_license, licenses);
             assert_eq!(result.requires_platform, platform);

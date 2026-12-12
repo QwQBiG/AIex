@@ -52,6 +52,28 @@ fn checks_pe_architecture_and_gui_subsystem() {
 }
 
 #[test]
+fn prelaunch_scan_rejects_interpreter_imports_before_starting_an_executable() {
+    let root = directory();
+    fs::create_dir(root.join("data")).unwrap();
+    for file in required_files() {
+        let data = if file.ends_with(".exe") {
+            let import = (file == "ai-ex-migrate.exe").then_some("python3.dll");
+            crate::pe_imports::tests::fixture(None, import)
+        } else {
+            b"fixture".to_vec()
+        };
+        fs::write(root.join(file), data).unwrap();
+    }
+    let error = verify_new_package(&root, "1.0.0", |_, _| panic!("unexpected launch")).unwrap_err();
+    assert!(error.contains("pe_import"), "{error}");
+    for file in required_files() {
+        fs::remove_file(root.join(file)).unwrap();
+    }
+    fs::remove_dir(root.join("data")).unwrap();
+    fs::remove_dir(root).unwrap();
+}
+
+#[test]
 fn version_checks_refuse_wrong_or_unready_programs() {
     let root = Path::new("unused");
     let check = |path: &Path, arg: &str| -> Result<Vec<u8>, String> {

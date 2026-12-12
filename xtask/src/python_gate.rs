@@ -11,29 +11,9 @@ mod rust_command_gate;
 type Result<T> = std::result::Result<T, String>;
 
 pub fn check(project: &Path, distribution: &Path) -> Result<(Value, bool)> {
-    let distribution_metadata =
-        fs::symlink_metadata(distribution).map_err(|e| format!("distribution: {e}"))?;
-    if is_link_or_reparse(&distribution_metadata) {
-        return Err("distribution cannot be a link or reparse point".into());
-    }
-    let distribution = distribution
-        .canonicalize()
-        .map_err(|e| format!("distribution: {e}"))?;
-    if !distribution.is_dir() {
-        return Err("distribution must be an extracted directory".into());
-    }
-    validate_required_files(&distribution)?;
+    let (distribution_files, distribution_issues) = inspect_distribution(distribution, true)?;
     let (source_files, mut issues) = inspect_sources(project)?;
-    let mut distribution_files = 0;
-    scan_distribution(
-        &distribution,
-        &distribution,
-        &mut distribution_files,
-        &mut issues,
-    )?;
-    if distribution_files == 0 {
-        return Err("distribution directory is empty".into());
-    }
+    issues.extend(distribution_issues);
     let passed = issues.is_empty();
     Ok((
         json!({
@@ -46,6 +26,51 @@ pub fn check(project: &Path, distribution: &Path) -> Result<(Value, bool)> {
         }),
         passed,
     ))
+}
+
+/// The caller has already checked the version-specific ZIP layout. Older
+/// releases may lack binaries required by the current distribution.
+pub(crate) fn before_launch(directory: &Path, expected: usize) -> Result<usize> {
+    let (count, issues) = inspect_distribution(directory, false)?;
+    if count != expected {
+        return Err("Portable file count changed before launch".into());
+    }
+    if !issues.is_empty() {
+        return Err(format!(
+            "Portable dependency check failed before launch: {}",
+            Value::Array(issues)
+        ));
+    }
+    Ok(count)
+}
+
+fn inspect_distribution(distribution: &Path, require_current: bool) -> Result<(usize, Vec<Value>)> {
+    let distribution_metadata =
+        fs::symlink_metadata(distribution).map_err(|e| format!("distribution: {e}"))?;
+    if is_link_or_reparse(&distribution_metadata) {
+        return Err("distribution cannot be a link or reparse point".into());
+    }
+    let distribution = distribution
+        .canonicalize()
+        .map_err(|e| format!("distribution: {e}"))?;
+    if !distribution.is_dir() {
+        return Err("distribution must be an extracted directory".into());
+    }
+    if require_current {
+        validate_required_files(&distribution)?;
+    }
+    let mut issues = Vec::new();
+    let mut distribution_files = 0;
+    scan_distribution(
+        &distribution,
+        &distribution,
+        &mut distribution_files,
+        &mut issues,
+    )?;
+    if distribution_files == 0 {
+        return Err("distribution directory is empty".into());
+    }
+    Ok((distribution_files, issues))
 }
 
 pub fn check_source(project: &Path) -> Result<(Value, bool)> {
@@ -639,6 +664,8 @@ version = "0.1"
         scan_distribution(&root, &root, &mut count, &mut issues).unwrap();
         assert_eq!(count, 5);
         assert_eq!(issues.len(), 6);
+        let error = before_launch(&root, 5).unwrap_err();
+        assert!(error.contains("pe_import") && error.contains("distribution_command"));
         assert_eq!(
             issues
                 .iter()
@@ -682,6 +709,14 @@ version = "0.1"
         fs::remove_file(root.join("startup.cmd")).unwrap();
         fs::remove_file(root.join("extra.zip")).unwrap();
         fs::remove_file(root.join("renamed.bin")).unwrap();
+        assert!(before_launch(&root, 1).unwrap_err().contains("pe_import"));
+        fs::write(
+            root.join("AIex.exe"),
+            crate::pe_imports::tests::fixture(None, None),
+        )
+        .unwrap();
+        assert_eq!(before_launch(&root, 1).unwrap(), 1);
+        assert!(before_launch(&root, 2).is_err());
         fs::remove_file(root.join("AIex.exe")).unwrap();
         fs::remove_dir(root).unwrap();
     }

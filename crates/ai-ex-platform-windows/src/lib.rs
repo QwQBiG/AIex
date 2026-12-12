@@ -45,7 +45,15 @@ pub mod native;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use windows::OwnedJobProcess;
+pub use windows::{OwnedJobProcess, owns_loopback_listener};
+
+#[cfg(not(windows))]
+pub fn owns_loopback_listener(_process: u32, _port: u16) -> std::io::Result<bool> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "Windows listener ownership requires Windows",
+    ))
+}
 
 #[cfg(windows)]
 mod file_identity;

@@ -82,6 +82,8 @@ fn listener_ownership_requires_the_exact_loopback_port_and_owned_process() {
     let process = OwnedJobProcess::spawn(root.launch("listen")).unwrap();
     let port: u16 = root.wait_file("port.txt").parse().unwrap();
     wait(|| process.owns_loopback_listener(port).unwrap());
+    assert!(ai_ex_platform_windows::owns_loopback_listener(process.process_id(), port).unwrap());
+    assert!(!ai_ex_platform_windows::owns_loopback_listener(std::process::id(), port).unwrap());
     let external = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     assert!(
         !process

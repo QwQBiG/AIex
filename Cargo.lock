@@ -3127,6 +3127,8 @@ checksum = "1ffae5123b2d3fc086436f8834ae3ab053a283cfac8fe0a0b8eaae044768a4c4"
 name = "xtask"
 version = "0.10.0-alpha.1"
 dependencies = [
+ "ai-ex-control",
+ "ai-ex-domain",
  "ai-ex-inference",
  "ai-ex-model-catalog",
  "ai-ex-model-manager",

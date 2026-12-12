@@ -3,8 +3,7 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::Path;
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::process::Command;
 
 use ring::digest::{Context, SHA256};
 use serde_json::{Value, json};
@@ -88,11 +87,14 @@ pub(crate) fn package(
     write_new(&destination.join(GENERATED[0]), b"1\n")?;
     write_new(&destination.join(GENERATED[1]), TEST_WINDOW)?;
 
-    verify_executables(&destination, &version)?;
+    let scanned = verify_new_package(&destination, &version, |exe, arg| {
+        crate::portable_verify::probe_output(exe, arg, &output_root)
+    })?;
     let hash = write_archive(&destination, &archive, &name)?;
     write_new(&checksum, format!("{hash}  {name}.zip\n").as_bytes())?;
     Ok((
-        json!({"version": version, "directory": destination, "archive": archive, "sha256": hash, "ready": true}),
+        json!({"version": version, "directory": destination, "archive": archive,
+            "sha256": hash, "checksum": checksum, "ready": true, "distribution_files_checked": scanned}),
         true,
     ))
 }
@@ -250,8 +252,13 @@ fn copy_new(source: &Path, destination: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn verify_executables(destination: &Path, version: &str) -> Result<(), String> {
-    verify_with(destination, version, run_check)
+fn verify_new_package<F>(destination: &Path, version: &str, check: F) -> Result<usize, String>
+where
+    F: Fn(&Path, &str) -> Result<Vec<u8>, String>,
+{
+    let count = crate::python_gate::before_launch(destination, required_files().count())?;
+    verify_with(destination, version, check)?;
+    Ok(count)
 }
 
 fn verify_with<F>(destination: &Path, version: &str, check: F) -> Result<(), String>
@@ -273,67 +280,6 @@ where
         }
     }
     Ok(())
-}
-
-fn run_check(executable: &Path, argument: &str) -> Result<Vec<u8>, String> {
-    let mut command = Command::new(executable);
-    command
-        .arg(argument)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
-    let mut child = command
-        .spawn()
-        .map_err(|e| format!("cannot start package check {}: {e}", executable.display()))?;
-    let mut stdout = child.stdout.take().ok_or("missing check stdout")?;
-    let mut stderr = child.stderr.take().ok_or("missing check stderr")?;
-    let output_thread = std::thread::spawn(move || {
-        let mut bytes = Vec::new();
-        stdout.read_to_end(&mut bytes).map(|_| bytes)
-    });
-    let error_thread = std::thread::spawn(move || {
-        let mut bytes = Vec::new();
-        stderr.read_to_end(&mut bytes).map(|_| bytes)
-    });
-    let start = Instant::now();
-    let result = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break Ok(status),
-            Ok(None) if start.elapsed() < Duration::from_secs(30) => {
-                std::thread::sleep(Duration::from_millis(20))
-            }
-            Ok(None) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                break Err("Package check timed out".to_string());
-            }
-            Err(e) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                break Err(format!("cannot wait for package check: {e}"));
-            }
-        }
-    };
-    let output = output_thread
-        .join()
-        .map_err(|_| "cannot read check stdout")?
-        .map_err(|e| e.to_string())?;
-    let errors = error_thread
-        .join()
-        .map_err(|_| "cannot read check stderr")?
-        .map_err(|e| e.to_string())?;
-    let status = result?;
-    if !status.success() {
-        return Err(format!(
-            "Package check failed ({status}): {}",
-            String::from_utf8_lossy(&errors)
-        ));
-    }
-    Ok(output)
 }
 
 fn write_archive(destination: &Path, archive: &Path, name: &str) -> Result<String, String> {

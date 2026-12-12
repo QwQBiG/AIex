@@ -12,6 +12,9 @@ use serde_json::{Value, json};
 
 use crate::portable_verify_archive::{self, ArchiveLayout};
 
+#[path = "portable_restart.rs"]
+mod restart;
+
 const CONFIG: &[u8] = include_bytes!("../../config/ai-ex.portable.example.toml");
 const REPLAY: &[u8] = include_bytes!("../../config_examples/stage-replay.jsonl");
 static NEXT_EVIDENCE: AtomicU64 = AtomicU64::new(0);
@@ -43,6 +46,33 @@ fn digest(reader: &mut File) -> Result<String, String> {
 
 fn file_digest(path: &Path) -> Result<String, String> {
     digest(&mut File::open(path).map_err(|e| format!("Cannot open {}: {e}", path.display()))?)
+}
+
+fn check_sidecar(archive: &Path, digest: &str) -> Result<bool, String> {
+    let path = archive.with_extension("zip.sha256");
+    let sidecar = match File::open(&path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(format!("Cannot open portable checksum: {e}")),
+    };
+    let mut contents = String::new();
+    sidecar
+        .take(4097)
+        .read_to_string(&mut contents)
+        .map_err(|e| e.to_string())?;
+    let name = archive
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or("Invalid archive filename")?;
+    let line = contents.trim_end_matches(['\r', '\n']);
+    if contents.len() > 4096
+        || !line
+            .split_once("  ")
+            .is_some_and(|(hash, file)| file == name && hash.eq_ignore_ascii_case(digest))
+    {
+        return Err("Portable archive does not match its SHA256 sidecar".into());
+    }
+    Ok(true)
 }
 
 fn new_file(path: &Path) -> Result<File, String> {
@@ -85,6 +115,30 @@ fn create_evidence(parent: &Path) -> Result<PathBuf, String> {
     Err("Cannot allocate a new evidence directory".into())
 }
 
+fn check_capacity(layout: &ArchiveLayout, free: u64) -> Result<(), String> {
+    // Include the negative installation fixture, plus headroom for the replay,
+    // isolated service store, metadata and filesystem allocation granularity.
+    let needed = layout.extracted_bytes + layout.incomplete_bytes + 64 * 1024 * 1024;
+    if free < needed {
+        return Err(format!(
+            "Insufficient disk space for verification: need {needed} bytes, have {free}"
+        ));
+    }
+    Ok(())
+}
+
+fn copy_exact(mut input: impl Read, output: &Path, size: u64) -> Result<(), String> {
+    if size > portable_verify_archive::MAX_FILE_BYTES {
+        return Err("Portable entry exceeds size limit".into());
+    }
+    let actual = io::copy(&mut input.by_ref().take(size), &mut new_file(output)?)
+        .map_err(|e| format!("Cannot write {}: {e}", output.display()))?;
+    if actual != size || input.read(&mut [0]).map_err(|e| e.to_string())? != 0 {
+        return Err("Portable entry length differs from its declared size".into());
+    }
+    Ok(())
+}
+
 fn extract(reader: &mut File, layout: &ArchiveLayout, evidence: &Path) -> Result<PathBuf, String> {
     let relocated = evidence.join("中文目录 with spaces");
     fs::create_dir(&relocated).map_err(|e| e.to_string())?;
@@ -93,8 +147,9 @@ fn extract(reader: &mut File, layout: &ArchiveLayout, evidence: &Path) -> Result
     fs::create_dir(package.join("data")).map_err(|e| e.to_string())?;
     let mut archive = zip::ZipArchive::new(reader).map_err(|e| format!("Invalid ZIP: {e}"))?;
     let mut extracted = std::collections::BTreeSet::new();
+    let mut remaining = layout.extracted_bytes;
     for index in 0..archive.len() {
-        let mut entry = archive
+        let entry = archive
             .by_index(index)
             .map_err(|e| format!("Invalid ZIP entry: {e}"))?;
         let path = entry.name().replace('\\', "/");
@@ -129,13 +184,49 @@ fn extract(reader: &mut File, layout: &ArchiveLayout, evidence: &Path) -> Result
         if !allowed || !extracted.insert(relative.to_owned()) {
             return Err("ZIP entries changed during verification".into());
         }
-        io::copy(&mut entry, &mut new_file(&package.join(relative))?)
-            .map_err(|e| format!("Cannot extract {relative}: {e}"))?;
+        let size = entry.size();
+        remaining = remaining
+            .checked_sub(size)
+            .ok_or("ZIP contents grew during extraction")?;
+        copy_exact(entry, &package.join(relative), size)?;
     }
-    if extracted.len() != layout.file_count {
+    if extracted.len() != layout.file_count || remaining != 0 {
         return Err("ZIP entries changed during extraction".into());
     }
     Ok(package)
+}
+
+fn isolated_command(executable: &Path, evidence: &Path) -> Result<Command, String> {
+    let system_root = std::env::var_os("SystemRoot").ok_or("SystemRoot is not set")?;
+    let system_root = PathBuf::from(system_root);
+    let path = std::env::join_paths([system_root.join("System32"), system_root.clone()])
+        .map_err(|e| e.to_string())?;
+    let mut command = Command::new(executable);
+    command
+        .current_dir(evidence)
+        .env_clear()
+        .env("SystemRoot", &system_root)
+        .env("WINDIR", &system_root)
+        .env("PATH", path)
+        .env("TEMP", evidence)
+        .env("TMP", evidence)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000);
+    }
+    Ok(command)
+}
+
+pub(crate) fn probe_output(
+    executable: &Path,
+    argument: &str,
+    cwd: &Path,
+) -> Result<Vec<u8>, String> {
+    run_check(executable, &[argument.as_ref()], cwd, 0).map(|result| result.stdout.into_bytes())
 }
 
 fn run_check(
@@ -144,28 +235,10 @@ fn run_check(
     evidence: &Path,
     expected: i32,
 ) -> Result<CheckResult, String> {
-    let system_root = std::env::var_os("SystemRoot").ok_or("SystemRoot is not set")?;
-    let system_root = PathBuf::from(system_root);
-    let path = std::env::join_paths([system_root.join("System32"), system_root.clone()])
-        .map_err(|e| e.to_string())?;
-    let mut command = Command::new(executable);
-    command
+    let mut child = isolated_command(executable, evidence)?
         .args(arguments)
-        .current_dir(evidence)
-        .env_clear()
-        .env("SystemRoot", &system_root)
-        .env("WINDIR", &system_root)
-        .env("PATH", path)
-        .env("TEMP", evidence)
-        .env("TMP", evidence)
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0800_0000);
-    }
-    let mut child = command
+        .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("Cannot start {}: {e}", executable.display()))?;
     let start = Instant::now();
@@ -270,7 +343,11 @@ fn check_replay(output: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn verify(archive_path: &Path, evidence_parent: &Path) -> Result<(Value, bool), String> {
+pub(crate) async fn verify(
+    archive_path: &Path,
+    evidence_parent: &Path,
+    restart: bool,
+) -> Result<(Value, bool), String> {
     if !cfg!(windows) {
         return Err("Portable verification requires Windows".into());
     }
@@ -284,13 +361,18 @@ pub(crate) fn verify(archive_path: &Path, evidence_parent: &Path) -> Result<(Val
     let mut archive = File::open(&archive_path).map_err(|e| format!("Cannot open archive: {e}"))?;
     let archive_size = archive.metadata().map_err(|e| e.to_string())?.len();
     let original_hash = digest(&mut archive)?;
+    let checksum_verified = check_sidecar(&archive_path, &original_hash)?;
     let layout = portable_verify_archive::inspect(&mut archive, filename)?;
+    let free = ai_ex_platform_windows::available_disk_space(evidence_parent)
+        .map_err(|e| format!("Cannot query verification drive: {e}"))?;
+    check_capacity(&layout, free)?;
     let evidence = create_evidence(evidence_parent)?;
     let package = extract(&mut archive, &layout, &evidence)?;
     if digest(&mut archive)? != original_hash || file_digest(&archive_path)? != original_hash {
         return Err("Archive changed during extraction".into());
     }
 
+    let scanned = crate::python_gate::before_launch(&package, layout.file_count)?;
     let desktop = package.join("AIex.exe");
     let service = package.join("ai-ex-service.exe");
     let checked = run_check(&desktop, &["--check-install".as_ref()], &evidence, 0)?;
@@ -343,15 +425,22 @@ pub(crate) fn verify(archive_path: &Path, evidence_parent: &Path) -> Result<(Val
         );
     }
 
+    let restart_report = if restart {
+        Some(restart::verify(&service, &evidence).await?)
+    } else {
+        None
+    };
     let incomplete = evidence.join("incomplete");
     fs::create_dir(&incomplete).map_err(|e| e.to_string())?;
     fs::create_dir(incomplete.join("data")).map_err(|e| e.to_string())?;
-    for name in ["AIex.exe", "AIex.portable", "data/ai-ex.local.toml"] {
-        io::copy(
-            &mut File::open(package.join(name)).map_err(|e| e.to_string())?,
-            &mut new_file(&incomplete.join(name))?,
-        )
-        .map_err(|e| e.to_string())?;
+    let mut remaining = layout.incomplete_bytes;
+    for name in portable_verify_archive::INCOMPLETE_FILES {
+        let input = File::open(package.join(name)).map_err(|e| e.to_string())?;
+        let size = input.metadata().map_err(|e| e.to_string())?.len();
+        remaining = remaining
+            .checked_sub(size)
+            .ok_or("Installation fixture grew during verification")?;
+        copy_exact(input, &incomplete.join(name), size)?;
     }
     let missing = run_check(
         &incomplete.join("AIex.exe"),
@@ -371,6 +460,9 @@ pub(crate) fn verify(archive_path: &Path, evidence_parent: &Path) -> Result<(Val
         "ready": true, "version": layout.version, "archive": archive_path, "archiveBytes": archive_size,
         "sha256": original_hash, "fileCount": layout.file_count, "migratorIncluded": layout.requires_migrator,
         "platformHelperIncluded": layout.requires_platform, "noDevelopmentPath": true, "crossDirectory": true,
+        "distributionFilesChecked": scanned, "extractedDirectory": package,
+        "extractedBytes": layout.extracted_bytes, "serviceRestart": restart_report,
+        "checksumVerified": checksum_verified,
         "unicodePath": true, "serviceReplay": true, "incompletePackageRejected": true,
         "evidenceDirectory": evidence, "reportPath": report_path,
     });
@@ -384,6 +476,37 @@ pub(crate) fn verify(archive_path: &Path, evidence_parent: &Path) -> Result<(Val
 mod tests {
     use super::*;
     use zip::write::SimpleFileOptions;
+
+    #[test]
+    fn optional_sidecar_must_bind_both_name_and_digest() {
+        let root = create_evidence(&std::env::temp_dir()).unwrap();
+        let archive = root.join("sample.zip");
+        let expected = "a".repeat(64);
+        assert!(!check_sidecar(&archive, &expected).unwrap());
+        let path = root.join("sample.zip.sha256");
+        write_new(
+            &path,
+            format!("{}  sample.zip\r\n", expected.to_ascii_uppercase()).as_bytes(),
+        )
+        .unwrap();
+        assert!(check_sidecar(&archive, &expected).unwrap());
+        assert!(check_sidecar(&archive, &"b".repeat(64)).is_err());
+        fs::remove_file(&path).unwrap();
+        write_new(&path, format!("{expected}  other.zip\n").as_bytes()).unwrap();
+        assert!(check_sidecar(&archive, &expected).is_err());
+        fs::remove_file(path).unwrap();
+        fs::remove_dir(root).unwrap();
+    }
+
+    #[test]
+    fn extraction_cannot_write_past_the_advertised_size() {
+        let root = create_evidence(&std::env::temp_dir()).unwrap();
+        let path = root.join("copy");
+        assert!(copy_exact(&b"longer"[..], &path, 2).is_err());
+        assert_eq!(fs::metadata(&path).unwrap().len(), 2);
+        fs::remove_file(path).unwrap();
+        fs::remove_dir(root).unwrap();
+    }
 
     #[test]
     fn installation_and_versions_require_the_exact_release() {
@@ -449,6 +572,8 @@ mod tests {
         writer.finish().unwrap();
         let mut input = File::open(&archive_path).unwrap();
         let layout = portable_verify_archive::inspect(&mut input, filename).unwrap();
+        assert!(check_capacity(&layout, layout.extracted_bytes).is_err());
+        assert!(check_capacity(&layout, 1024 * 1024 * 1024).is_ok());
         let package = extract(&mut input, &layout, &evidence).unwrap();
         assert_eq!(
             fs::read(package.join("data/ai-ex.local.toml")).unwrap(),
