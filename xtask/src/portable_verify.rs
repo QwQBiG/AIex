@@ -127,16 +127,11 @@ fn check_capacity(layout: &ArchiveLayout, free: u64) -> Result<(), String> {
     Ok(())
 }
 
-fn copy_exact(mut input: impl Read, output: &Path, size: u64) -> Result<(), String> {
+fn copy_exact(input: impl Read, output: &Path, size: u64) -> Result<(), String> {
     if size > portable_verify_archive::MAX_FILE_BYTES {
         return Err("Portable entry exceeds size limit".into());
     }
-    let actual = io::copy(&mut input.by_ref().take(size), &mut new_file(output)?)
-        .map_err(|e| format!("Cannot write {}: {e}", output.display()))?;
-    if actual != size || input.read(&mut [0]).map_err(|e| e.to_string())? != 0 {
-        return Err("Portable entry length differs from its declared size".into());
-    }
-    Ok(())
+    crate::portable::copy_payload(input, new_file(output)?, size)
 }
 
 fn extract(reader: &mut File, layout: &ArchiveLayout, evidence: &Path) -> Result<PathBuf, String> {

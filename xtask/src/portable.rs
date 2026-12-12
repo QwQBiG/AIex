@@ -42,14 +42,48 @@ const ASSETS: [(&str, &str); 4] = [
     ("LICENSE", "LICENSE.txt"),
     ("docs/PORTABLE_THIRD_PARTY.txt", "THIRD-PARTY-LICENSES.txt"),
 ];
-const GENERATED: [&str; 2] = ["AIex.portable", "AIex-Test-Window.cmd"];
+const GENERATED: [(&str, &[u8]); 2] = [
+    ("AIex.portable", b"1\n"),
+    ("AIex-Test-Window.cmd", TEST_WINDOW),
+];
+
+fn inputs() -> impl Iterator<Item = (&'static str, &'static str)> {
+    BINARIES
+        .into_iter()
+        .map(|(name, source, _)| (source, name))
+        .chain(ASSETS)
+}
 
 pub(crate) fn required_files() -> impl Iterator<Item = &'static str> {
-    BINARIES
-        .iter()
-        .map(|(name, _, _)| *name)
-        .chain(ASSETS.iter().map(|(_, name)| *name))
-        .chain(GENERATED)
+    inputs()
+        .map(|(_, name)| name)
+        .chain(GENERATED.map(|(name, _)| name))
+}
+
+struct InputFile {
+    file: File,
+    name: &'static str,
+    size: u64,
+}
+
+fn measure(
+    root: &Path,
+    paths: impl Iterator<Item = (&'static str, &'static str)>,
+    mut bytes: u64,
+) -> Result<(Vec<InputFile>, u64), String> {
+    let mut files = Vec::new();
+    for (source, name) in paths {
+        let file =
+            File::open(root.join(source)).map_err(|e| format!("Cannot open {source}: {e}"))?;
+        let metadata = file.metadata().map_err(|e| e.to_string())?;
+        if !metadata.is_file() {
+            return Err(format!("Expected regular package input: {source}"));
+        }
+        let size = metadata.len();
+        bytes = crate::portable_verify_archive::add_size(bytes, size)?;
+        files.push(InputFile { file, name, size });
+    }
+    Ok((files, bytes))
 }
 
 #[cfg(test)]
@@ -74,18 +108,22 @@ pub(crate) fn package(
         check_pe(&repository.join(path), gui)?;
     }
 
+    let generated = GENERATED.iter().map(|(_, data)| data.len() as u64).sum();
+    let (files, bytes) = measure(repository, inputs(), generated)?;
     fs::create_dir_all(&output_root).map_err(|e| format!("cannot create output directory: {e}"))?;
+    // The expanded release and its ZIP coexist. Both are bounded by the same
+    // input limits used when inspecting an existing archive.
+    crate::bundle_io::check_output_space(&archive, bytes * 2)?;
     fs::create_dir(&destination)
         .map_err(|e| format!("cannot create new package directory: {e}"))?;
     fs::create_dir(destination.join("data")).map_err(|e| e.to_string())?;
-    for (name, source, _) in BINARIES {
-        copy_new(&repository.join(source), &destination.join(name))?;
+    for input in files {
+        let output = crate::bundle_io::create_new(&destination.join(input.name))?;
+        copy_payload(input.file, output, input.size)?;
     }
-    for (source, target) in ASSETS {
-        copy_new(&repository.join(source), &destination.join(target))?;
+    for (name, data) in GENERATED {
+        write_new(&destination.join(name), data)?;
     }
-    write_new(&destination.join(GENERATED[0]), b"1\n")?;
-    write_new(&destination.join(GENERATED[1]), TEST_WINDOW)?;
 
     let scanned = verify_new_package(&destination, &version, |exe, arg| {
         crate::portable_verify::probe_output(exe, arg, &output_root)
@@ -94,7 +132,8 @@ pub(crate) fn package(
     write_new(&checksum, format!("{hash}  {name}.zip\n").as_bytes())?;
     Ok((
         json!({"version": version, "directory": destination, "archive": archive,
-            "sha256": hash, "checksum": checksum, "ready": true, "distribution_files_checked": scanned}),
+            "sha256": hash, "checksum": checksum, "ready": true, "distribution_files_checked": scanned,
+            "distribution_bytes": bytes}),
         true,
     ))
 }
@@ -239,16 +278,16 @@ fn write_new(path: &Path, bytes: &[u8]) -> Result<(), String> {
         .map_err(|e| format!("cannot write {}: {e}", path.display()))
 }
 
-fn copy_new(source: &Path, destination: &Path) -> Result<(), String> {
-    let mut input =
-        File::open(source).map_err(|e| format!("cannot open {}: {e}", source.display()))?;
-    let mut output = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(destination)
-        .map_err(|e| format!("cannot create {}: {e}", destination.display()))?;
-    io::copy(&mut input, &mut output)
-        .map_err(|e| format!("cannot copy {}: {e}", source.display()))?;
+pub(crate) fn copy_payload(
+    mut input: impl Read,
+    mut output: impl Write,
+    size: u64,
+) -> Result<(), String> {
+    let actual = io::copy(&mut input.by_ref().take(size), &mut output)
+        .map_err(|e| format!("Cannot copy portable file: {e}"))?;
+    if actual != size || input.read(&mut [0]).map_err(|e| e.to_string())? != 0 {
+        return Err("Portable entry length differs from its declared size".into());
+    }
     Ok(())
 }
 
@@ -283,6 +322,8 @@ where
 }
 
 fn write_archive(destination: &Path, archive: &Path, name: &str) -> Result<String, String> {
+    let (files, bytes) = measure(destination, required_files().map(|path| (path, path)), 0)?;
+    crate::bundle_io::check_output_space(archive, bytes)?;
     let output = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -290,13 +331,10 @@ fn write_archive(destination: &Path, archive: &Path, name: &str) -> Result<Strin
         .map_err(|e| format!("cannot create archive {}: {e}", archive.display()))?;
     let mut zip = zip::ZipWriter::new(output);
     let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    for entry in required_files() {
-        let mut input = File::open(destination.join(entry))
-            .map_err(|e| format!("cannot open package file {entry}: {e}"))?;
-        zip.start_file(format!("{name}/{entry}"), options)
+    for entry in files {
+        zip.start_file(format!("{name}/{}", entry.name), options)
             .map_err(|e| e.to_string())?;
-        io::copy(&mut input, &mut zip)
-            .map_err(|e| format!("cannot add package file {entry}: {e}"))?;
+        copy_payload(entry.file, &mut zip, entry.size)?;
     }
     zip.finish()
         .map_err(|e| format!("cannot finish archive: {e}"))?;

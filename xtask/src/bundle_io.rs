@@ -8,6 +8,38 @@ use serde::de::DeserializeOwned;
 
 pub type Result<T> = std::result::Result<T, String>;
 
+// Reserve room for ZIP headers, incompressible data and filesystem allocation.
+// Use the destination volume, which may differ from Cargo's build directory.
+const OUTPUT_RESERVE: u64 = 64 * 1024 * 1024;
+
+fn check_capacity(payload: u64, available: u64) -> Result<()> {
+    let needed = payload
+        .checked_add(payload.div_ceil(64))
+        .and_then(|size| size.checked_add(OUTPUT_RESERVE))
+        .ok_or("Distribution size exceeds supported range")?;
+    if available < needed {
+        return Err(format!(
+            "Insufficient space on distribution volume: need {needed} bytes, have {available}"
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn check_output_space(output: &Path, payload: u64) -> Result<()> {
+    let parent = output
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let available = if cfg!(windows) {
+        ai_ex_platform_windows::available_disk_space(parent)
+            .map_err(|e| format!("Cannot query output volume for {}: {e}", output.display()))?
+    } else {
+        // Native source archives can also be assembled outside Windows.
+        u64::MAX
+    };
+    check_capacity(payload, available)
+}
+
 pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
     let metadata = std::fs::metadata(path).map_err(|error| error.to_string())?;
     if metadata.len() > 16 * 1024 * 1024 {
@@ -106,4 +138,17 @@ pub fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
     file.write_all(&bytes)
         .and_then(|()| file.sync_all())
         .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn capacity_includes_incompressible_data_and_reserve() {
+        assert!(check_capacity(64, OUTPUT_RESERVE + 65).is_ok());
+        assert!(check_capacity(64, OUTPUT_RESERVE + 64).is_err());
+        assert!(check_capacity(1, OUTPUT_RESERVE).is_err());
+        assert!(check_capacity(u64::MAX, u64::MAX).is_err());
+    }
 }

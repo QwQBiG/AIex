@@ -91,6 +91,28 @@ pub(super) fn manifest(entries: &[Entry]) -> RuntimeManifest {
 }
 
 #[test]
+fn source_archive_checks_size_overflow_before_creation_and_bounds_each_write() {
+    let path = directory();
+    let archive = path.join("sources.zip");
+    let mut inputs = [
+        Entry::generated("one", vec![1]),
+        Entry::generated("two", vec![2]),
+    ];
+    inputs[0].artifact.bytes = u64::MAX;
+    let error = crate::bundle_zip::write_source_archive(&archive, &inputs).unwrap_err();
+    assert!(error.contains("overflow"));
+    assert!(!archive.exists());
+
+    inputs[0].artifact.bytes = 1;
+    inputs[0].input = crate::bundle_zip::Input::Bytes(vec![1; 65_536]);
+    let error = crate::bundle_zip::write_source_archive(&archive, &inputs).unwrap_err();
+    assert!(error.contains("exceeds declared ZIP entry size"));
+    assert!(std::fs::metadata(&archive).unwrap().len() < 65_536);
+    std::fs::remove_file(archive).unwrap();
+    std::fs::remove_dir(path).unwrap();
+}
+
+#[test]
 fn archive_round_trip_rejects_changed_digest_and_existing_output() {
     let path = directory();
     let entries = entries(&path);

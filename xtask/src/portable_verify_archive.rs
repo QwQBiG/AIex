@@ -135,7 +135,7 @@ pub(crate) fn check_directory_entries<R: Read + Seek>(
     Ok(())
 }
 
-fn add_size(total: u64, bytes: u64) -> Result<u64, String> {
+pub(crate) fn add_size(total: u64, bytes: u64) -> Result<u64, String> {
     if bytes > MAX_FILE_BYTES || total > MAX_PACKAGE_BYTES - bytes {
         return Err("Portable archive exceeds the extraction limit".into());
     }

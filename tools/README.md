@@ -89,7 +89,9 @@ pwsh -NoProfile -File tools/create_control_token.ps1 -Path 'config/control.token
 pwsh -NoProfile -File tools/package_windows.ps1
 ```
 
-打包要求可用的 Rust 与 Windows 链接器；`-SkipBuild` 仅适用于已完成 release 构建的程序，`-Offline` 要求依赖已在本机缓存。分发内容与安装检查边界见 [Windows 便携版](../docs/PORTABLE_WINDOWS.md)。
+打包需要 Rust 与 Windows 链接器。`-SkipBuild` 仅适用于已完成 release 构建的程序，`-Offline` 要求依赖已在本机缓存。分发内容与安装检查边界见 [Windows 便携版](../docs/PORTABLE_WINDOWS.md)。
+
+Windows 打包工具另查实际输出盘。便携版按目录和 ZIP 同时存在估算，创建 ZIP 前再查一次。原生运行包与对应源码包按清单中的未压缩大小估算，每处理约 32 MiB 复查剩余容量。以上检查额外预留估算量的 1/64 和 64 MiB。输入长度变化或空间不足会中止打包。检查不会锁定磁盘空间，其他程序仍可能同时写入。失败后可能留下部分文件，重试时请选择新的输出路径。
 
 将 `$archivePath` 设为打包结果中的 ZIP 路径后，可单独验证已有包：
 

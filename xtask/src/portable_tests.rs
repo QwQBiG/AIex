@@ -104,6 +104,23 @@ fn version_checks_refuse_wrong_or_unready_programs() {
 }
 
 #[test]
+fn package_budget_counts_generated_files_and_limits_a_growing_input() {
+    let dir = directory();
+    let path = dir.join("input");
+    fs::write(&path, b"short").unwrap();
+    let (files, bytes) = measure(&dir, std::iter::once(("input", "release")), 12).unwrap();
+    assert_eq!(bytes, 17);
+    let file = files.into_iter().next().unwrap();
+    fs::write(&path, b"longer").unwrap();
+    let mut output = Vec::new();
+    assert!(copy_payload(file.file, &mut output, file.size).is_err());
+    assert_eq!(output.len(), 5);
+    assert!(copy_payload(&b"x"[..], io::sink(), 2).is_err());
+    fs::remove_file(path).unwrap();
+    fs::remove_dir(dir).unwrap();
+}
+
+#[test]
 fn archive_allowlist_hash_and_existing_output_are_verified() {
     let dir = directory();
     let package = dir.join("package");

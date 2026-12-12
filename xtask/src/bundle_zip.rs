@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use ai_ex_model_catalog::Artifact;
 use zip::write::SimpleFileOptions;
 
-use crate::bundle_io::{Result, create_new, hash_reader, regular_file};
+use crate::bundle_io::{Result, check_output_space, create_new, hash_reader, regular_file};
 
 pub struct Entry {
     pub artifact: Artifact,
@@ -70,6 +70,12 @@ fn write_entries(
     entries: &[Entry],
     compression: zip::CompressionMethod,
 ) -> Result<()> {
+    let mut remaining = entries
+        .iter()
+        .try_fold(0_u64, |total, item| total.checked_add(item.artifact.bytes))
+        .ok_or("ZIP payload size overflow")?;
+    check_output_space(output, remaining)?;
+    let mut since_check = 0;
     let mut writer = zip::ZipWriter::new(create_new(output)?);
     let options = SimpleFileOptions::default()
         .compression_method(compression)
@@ -95,11 +101,24 @@ fn write_entries(
             if count == 0 {
                 break;
             }
-            context.update(&buffer[..count]);
-            bytes += count as u64;
+            let size = count as u64;
+            if size > entry.artifact.bytes - bytes {
+                return Err(format!(
+                    "Input exceeds declared ZIP entry size: {}",
+                    entry.artifact.path
+                ));
+            }
+            if since_check >= 32 * 1024 * 1024 {
+                check_output_space(output, remaining)?;
+                since_check = 0;
+            }
             writer
                 .write_all(&buffer[..count])
                 .map_err(|error| error.to_string())?;
+            context.update(&buffer[..count]);
+            bytes += size;
+            remaining -= size;
+            since_check += size;
         }
         let sha256: String = context
             .finish()
