@@ -131,8 +131,15 @@ impl NativePanel {
             0 => {
                 ui.label("先准备运行组件和对话模型。下载后也可以在断网时使用。");
                 self.text_chat_entry(ui);
-                self.package(ui, "native-cpu", requests);
-                self.package(ui, "qwen3-4b", requests);
+                let selection = self.config.as_ref().and_then(|c| c.dialogue.as_ref());
+                let runtime = selection
+                    .map_or("native-cpu", |s| s.runtime_id.as_str())
+                    .to_owned();
+                let model = selection
+                    .map_or("qwen3-4b", |s| s.model_id.as_str())
+                    .to_owned();
+                self.package(ui, &runtime, requests);
+                self.package(ui, &model, requests);
                 ui.collapsing("同时准备本地记忆检索", |ui| {
                     self.package(ui, "bge-small-zh-v1.5", requests)
                 });
@@ -168,6 +175,7 @@ impl NativePanel {
     }
 
     pub(super) fn text_chat_entry(&mut self, ui: &mut egui::Ui) {
+        let selection = self.config.as_ref().and_then(|c| c.dialogue.as_ref());
         let reason = if self.state.is_none() {
             Some("正在读取本地设置。")
         } else if !self.state.as_ref().is_some_and(|state| state.configured) {
@@ -178,12 +186,17 @@ impl NativePanel {
             Some("操作结果待核对，请先刷新状态。")
         } else if self.has_pending() {
             Some("请等待当前操作完成。")
-        } else if self
-            .config
-            .as_ref()
-            .is_none_or(|config| config.dialogue.is_none())
-        {
+        } else if selection.is_none() {
             Some("当前设置未启用本地对话，请先调整本地设置。")
+        } else if selection.is_some_and(|s| {
+            self.packages.iter().any(|p| {
+                p.id == s.model_id
+                    && p.installed
+                    && p.state == S::NotPrepared
+                    && p.required_packages.contains(&s.runtime_id)
+            }) && !self.ready(&s.runtime_id)
+        }) {
+            Some("对话模型已安装，请先准备运行组件，无需重新下载模型。")
         } else if !self.dialogue_ready() {
             Some("请先准备当前对话模型及其运行组件。")
         } else {
@@ -244,7 +257,14 @@ impl NativePanel {
                 ui.label(format!(
                     "文件合计 {:.1} MiB · {}",
                     package.bytes as f64 / 1_048_576.0,
-                    label(package.state)
+                    if package.installed
+                        && package.state == S::NotPrepared
+                        && !package.required_packages.is_empty()
+                    {
+                        "已安装，等待运行组件"
+                    } else {
+                        label(package.state)
+                    }
                 ));
             });
             if !package.required_packages.is_empty() {

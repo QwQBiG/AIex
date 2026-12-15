@@ -124,6 +124,30 @@ fn ready_chat_keeps_existing_voice_settings_and_uses_selected_model() {
 }
 
 #[test]
+fn installed_model_waits_for_the_runtime_without_a_second_download() {
+    let mut panel = ready_panel();
+    panel.packages[0].installed = false;
+    panel.packages[0].state = NativePackageState::NotPrepared;
+    panel.packages[1].state = NativePackageState::NotPrepared;
+    let context = egui::Context::default();
+    let output = draw(&mut panel, &context, Vec::new());
+    position(
+        &output,
+        "对话模型已安装，请先准备运行组件，无需重新下载模型。",
+    );
+    click(&mut panel, &context);
+    assert!(!panel.take_open_chat());
+    assert!(panel.pending.is_empty());
+
+    panel.packages[0].installed = true;
+    for package in &mut panel.packages {
+        package.state = NativePackageState::Ready;
+    }
+    click(&mut panel, &context);
+    assert!(panel.take_open_chat());
+}
+
+#[test]
 fn text_chat_requires_settings_and_ready_dependencies() {
     for (case, expected) in [
         (0, "先创建本地设置。"),
