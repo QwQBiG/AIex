@@ -50,17 +50,12 @@ jobs:
           cargo run --locked -p xtask -- native-project-check "$archive" "$env:GITHUB_SHA"
 
       - name: Enforce crate dependency boundaries
-        shell: pwsh
-        run: ./tools/check_architecture.ps1
-
-      - name: Test architecture gate regressions
-        shell: pwsh
-        run: ./tools/test_architecture.ps1
+        run: cargo xtask architecture
 
       - name: Confirm forbidden dependencies are rejected
         shell: pwsh
         run: |
-          pwsh -NoProfile -File ./tools/check_architecture.ps1 -ProbeViolation
+          cargo xtask architecture --probe-violation
           if ($LASTEXITCODE -ne 1) { throw 'Architecture probe must exit 1' }
           exit 0
 
@@ -79,8 +74,15 @@ jobs:
         run: rustup default 1.96.0
 
       - name: Check a real package through the lightweight launcher
+        run: cargo dev --workspace core --task check --package ai-ex-domain --minimum-free-gib 1
+
+      - name: Check the desktop plan without building the desktop
         shell: pwsh
-        run: ./tools/dev.ps1 -Workspace core -Task check -Package ai-ex-domain -MinimumFreeGiB 1
+        run: |
+          $plan = cargo dev-plan --workspace desktop --task verify --minimum-free-gib 1 | ConvertFrom-Json
+          if ($LASTEXITCODE -or $plan.workspace -ne 'desktop' -or $plan.commands.Count -ne 3) {
+            throw 'Unexpected desktop verification plan'
+          }
 
       - name: Test the launcher without distribution dependencies
         run: cargo test --locked --profile devtools -p xtask --no-default-features --lib --test development_entry

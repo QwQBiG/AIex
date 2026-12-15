@@ -71,9 +71,9 @@ AIex-Windows-x64-0.10.0-alpha.1/
 
 ## 维护者打包
 
-在安装好 Rust 与 Windows 链接器的环境中执行 `tools/package_windows.ps1`。脚本只打包指定的桌面、服务和分发模板，验证 x64 可执行文件及版本，生成 ZIP 与 SHA256；已存在的目标会拒绝覆盖。
+在安装好 Rust 与 Windows 链接器的环境中执行 `cargo xtask portable-build --project . --output dist`。打包工具只打包指定的桌面、服务和分发模板，验证 x64 可执行文件及版本，生成 ZIP 与 SHA256；已存在的目标会拒绝覆盖。
 
-Windows GNU 构建需使用匹配的导入库和链接器。本版使用 LLVM lld 完成最终链接；仅将系统 DLL 目录加入库搜索路径不能保证程序能启动。更换工具链后，必须重新通过实际 EXE 检查。已经单独完成 release 构建时，可使用 `-SkipBuild` 打包。
+Windows GNU 构建需使用匹配的导入库和链接器。本版使用 LLVM lld 完成最终链接；仅将系统 DLL 目录加入库搜索路径不能保证程序能启动。更换工具链后，必须重新通过实际 EXE 检查。已经单独完成 release 构建时，可使用 `--skip-build` 打包。
 
 `AIex.exe --check-install` 是无窗口的安装检查，校验标记、配置和旁置服务，不访问模型或设备。它不替代实际图形界面、网络服务或音频测试。
 

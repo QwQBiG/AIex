@@ -59,7 +59,7 @@ impl Task {
 
 pub(crate) struct Options {
     pub(crate) workspace: Workspace,
-    // Preserve the caller's validated spelling in the report, as PowerShell does.
+    // Preserve the caller's validated spelling in the report.
     pub(crate) workspace_label: Option<String>,
     pub(crate) task: Task,
     pub(crate) packages: Vec<String>,
@@ -260,7 +260,7 @@ pub(crate) fn prepare(arguments: &[OsString]) -> Result<(PathBuf, Value), String
 pub(crate) fn check_space(free_bytes: u64, minimum_free_bytes: u64) -> Result<(), String> {
     if free_bytes < minimum_free_bytes {
         return Err(format!(
-            "Insufficient free disk space: {free_bytes} bytes available, {minimum_free_bytes} required. Inspect tools/manage_build_cache.ps1 first."
+            "Insufficient free disk space: {free_bytes} bytes available, {minimum_free_bytes} required. Run target/devtools/ai-ex-dev.exe cache-inventory --project . to inspect build caches."
         ));
     }
     Ok(())

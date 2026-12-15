@@ -36,12 +36,11 @@
 
 ## 从源码运行
 
-项目最初使用 Python 编写，现有桌面、服务、迁移器、模型工作进程和构建工具使用 Rust。推理依赖原生运行库。Windows 开发需要 PowerShell 7、Rust 1.96 和对应的链接器。在仓库根目录运行：
+桌面、服务、迁移器、模型工作进程和开发工具使用 Rust。推理依赖原生运行库。在 Windows 上准备 Rust 1.96 和对应的链接器，然后从仓库根目录运行以下命令。
 
 ```powershell
-./tools/dev.ps1 -Workspace core -Task build -Package ai-ex-service,ai-ex-migrate,ai-ex-platform-windows
-./tools/dev.ps1 -Workspace desktop -Task build
-& .\crates\ai-ex-desktop\target\debug\ai-ex-desktop.exe --preview
+cargo dev --task build --package ai-ex-service --package ai-ex-migrate --package ai-ex-platform-windows
+cargo desktop --preview
 ```
 
 去掉 `--preview` 可进入欢迎页。构建默认使用一个作业，预留 30 GiB 空间。这个限制适用于开发构建。运行时请按向导中所选组件的大小预留磁盘空间。

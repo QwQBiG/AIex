@@ -25,12 +25,11 @@ Before updating an older source checkout, copy `config.json` and `memory_db/` ou
 
 ## Build on Windows
 
-Use PowerShell 7, Rust 1.96 and a matching Windows linker. The launcher uses one build job and reserves 30 GiB of free space by default.
+Use Rust 1.96 and a matching Windows linker. The launcher uses one build job and reserves 30 GiB of free space by default.
 
 ```powershell
-./tools/dev.ps1 -Workspace core -Task build -Package ai-ex-service,ai-ex-migrate,ai-ex-platform-windows
-./tools/dev.ps1 -Workspace desktop -Task build
-& .\crates\ai-ex-desktop\target\debug\ai-ex-desktop.exe --preview
+cargo dev --task build --package ai-ex-service --package ai-ex-migrate --package ai-ex-platform-windows
+cargo desktop --preview
 ```
 
 Omit `--preview` to open setup. See the [contributor guide](CONTRIBUTING.md), [acceptance matrix](docs/LEGACY_CAPABILITY_MATRIX.tsv) and [MIT license](LICENSE).

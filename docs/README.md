@@ -32,7 +32,7 @@
 - [数字人演进路线](DIGITAL_HUMAN_ROADMAP.md)：后续载体、行为、关系与组合能力。
 - [本地控制协议](CONTROL_PROTOCOL.md) · [插件协议](PLUGIN_PROTOCOL.md)
 - [Bilibili 连接](BILIBILI_CONNECTOR.md) · [离线直播模拟](SIMULATED_LIVE.md)
-- [开发约定](../CONTRIBUTING.md) · [架构检查脚本](../tools/check_architecture.ps1)
+- [开发约定](../CONTRIBUTING.md) · [Rust 工具指南](../tools/README.md)
 
 ## 历史与迁移资料
 
@@ -43,6 +43,4 @@
 - [Chroma 桥接](CHROMA_BRIDGE.md)：显式只读快照、离线导入及原生库验收边界。
 - [完全 Rust 化进展](RUST_ONLY_MIGRATION.md)：离线校验、旧备份与向量迁移、可选语义召回、实体及多模态切片、原子重建、实测基准及剩余迁移合同。
 
-[技术基线](CORE_TECHNICAL_BASELINE.md)、[Python 退役计划](LEGACY_RETIREMENT.md)、[0.7.1 架构与维护整理](releases/0.7.1-alpha.1.md)、[0.7 一号人物与素材工作室](releases/0.7.0-alpha.1.md)、[0.6 二次元工作室](releases/0.6.0-alpha.1.md)、[0.5 记忆工作台](releases/0.5.0-alpha.1.md)、[0.4 人物工作室](releases/0.4.0-alpha.1.md)和[早期工作室说明](releases/0.2.0-alpha.1.md)保留历史进展。
-
-[旧用户指南](ai_vtuber_user_guide_zh.md)、[旧安装说明](setup_guide.md)和[旧全双工指南](full_duplex_user_guide.md)主要针对 Python 路线，其中的 config.json、Python 启动方式及旧功能描述不能直接用于当前 Rust 验收。
+[旧版迁移与回退](LEGACY_RETIREMENT.md) · [能力验收清单](LEGACY_CAPABILITY_MATRIX.tsv) · [版本记录](../CHANGELOG.md)

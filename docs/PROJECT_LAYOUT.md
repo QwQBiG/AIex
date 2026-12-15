@@ -28,7 +28,7 @@ crates/
 native-workers/              独立锁文件；support、BGE、Sherpa、Qwen 四个包
 config/                      Rust 配置样例、角色与场景示例
 config_examples/             Rust 回放事件和旧版 JSON 配置样例
-tools/                       PowerShell 开发入口与 Rust 工具使用说明
+tools/                       Cargo 命令、缓存和迁移工具使用说明
 docs/                        当前指南、协议、架构、版本和迁移记录
 .github/workflows/rust.yml    核心、桌面、原生工作进程及工程入口检查
 ```
@@ -76,9 +76,8 @@ docs/                        当前指南、协议、架构、版本和迁移记
 | [docs/README.md](README.md) | 当前文档导航 |
 | `docs/releases/` | 已发布版本的交付范围与验证记录；后续未发布改动不回写为旧版修复 |
 | `docs/protocol/` | 协议样例与跨模块契约资料 |
-| [src/](../src/README.md)、[tests/](../tests/README.md) | 旧模块和当前测试的导航。退役前的源码、测试及依赖可在提交 `9ff6f1a` 下查阅 |
+| `crates/`、`native-workers/`、`xtask/` | Rust 实现和测试按包维护。旧版源码可在提交 `9ff6f1a` 下查阅 |
 | `config_examples/*.json` | 旧配置参考；同目录的 JSONL 回放文件仍供 Rust 工具使用 |
-| 提交 `9236bbc` 中的旧报告 | 历史设计与实验记录，当前验收结果以对应提交的测试为准 |
 
 旧功能和数据边界见[退役清单](LEGACY_RETIREMENT.md)。源码退役不会迁移本机数据。检查 Git 跟踪的源码与启动命令时运行 `cargo xtask zero-python-source --project .`，发布前另按[工具索引](../tools/README.md)检查实际便携包与运行包。
 
@@ -94,7 +93,7 @@ docs/                        当前指南、协议、架构、版本和迁移记
 | `native/packages/`、`native/voices/`、`native/jobs/` | 已校验组件、私人参考声音及临时作业，路径由原生配置解析；不进入人物/场景分享 |
 | `config/native-catalog.json`、`docs/native-distribution/` | 当前固定组件目录，以及固定输入的来源、摘要与许可材料；生成顺序见[原生发行工具](../xtask/NATIVE_DISTRIBUTION.md) |
 | `target/`、`crates/ai-ex-desktop/target/`、`native-workers/target/` | 三个构建入口的生成目录，也可保存验证证据，不提交构建缓存 |
-| `dist/` | Windows 便携包输出，发布脚本仅装入明确列出的分发文件 |
+| `dist/` | Windows 便携包输出，打包工具仅装入明确列出的分发文件 |
 | `logs/`、历史缓存 | 本机生成物，可能包含私人内容，分享诊断前先核对 |
 
 根目录的历史资源并非全部被 Git 忽略。判断能否分享时以实际跟踪状态和内容为准，不能只凭目录名称。此次结构说明不改变已有数据、模型或旧资源的存放位置。
@@ -105,4 +104,4 @@ docs/                        当前指南、协议、架构、版本和迁移记
 
 移动模块时保留存储键、协议版本和人物标识，检查所有模块声明、资源路径、示例及文档链接，再执行相关测试。界面代码的目录调整还需验证启动与关键操作；离屏结果不能替代真实设备验收。
 
-Git 换行规则集中在根 `.gitattributes`：Rust、TOML、Markdown 等使用 LF，PowerShell 和 Windows 启动脚本使用 CRLF。Rust 格式继续使用 `cargo fmt`。
+Git 换行规则集中在根 `.gitattributes`：Rust、TOML、Markdown 等使用 LF，Windows 批处理文件使用 CRLF。Rust 格式继续使用 `cargo fmt`。

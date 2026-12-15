@@ -130,12 +130,12 @@ flowchart LR
 
 网络、音频设备、窗口和具体后端不进入领域层。适配器按自身需要依赖契约，不要求全部依赖 core。桌面允许复用配置、客户端和投影类型，但不能直接依赖 core、service 或具体适配器。
 
-[架构检查脚本](../tools/check_architecture.ps1)读取主工作区、桌面和原生进程三个 Cargo 清单的真实元数据，与逐包允许列表比较。所有本地路径依赖都必须对应已登记的包名和实际 Cargo 清单路径；同名包指向其他目录或注册表依赖也会被拒绝。检查器还扫描 `crates/` 和 `native-workers/` 直接子目录，拒绝未登记的 Cargo 包，不递归扫描构建目录或嵌套测试资料。脚本路径相对于自身位置解析，可从其他工作目录执行。
+[Rust 架构检查器](../xtask/src/architecture.rs)读取主工作区、桌面和原生进程三个 Cargo 清单的真实元数据，与逐包允许列表比较。所有本地路径依赖都必须对应已登记的包名和实际 Cargo 清单路径；同名包指向其他目录或注册表依赖也会被拒绝。检查器还扫描 `crates/` 和 `native-workers/` 直接子目录，拒绝未登记的 Cargo 包，不递归扫描构建目录或嵌套测试资料。在仓库根目录执行以下命令。
 
 ```powershell
-pwsh -NoProfile -File tools/check_architecture.ps1
-pwsh -NoProfile -File tools/check_architecture.ps1 -ProbeViolation
-pwsh -NoProfile -File tools/test_architecture.ps1
+cargo xtask architecture
+cargo xtask architecture --probe-violation
+cargo test --locked -p xtask --bin xtask architecture::tests
 ```
 
 第一条应成功并报告 41 个包；第二条在内存中的元数据注入领域层/桌面反向依赖，**应退出 1**。第三条执行检查器自身的正反例回归，**应退出 0**；回归使用隔离测试目录和元数据，不修改真实 Cargo 清单。该检查约束包登记、路径和内部依赖方向，不检查第三方依赖是否含 I/O，也不能替代运行时测试、代码评审或进程隔离。

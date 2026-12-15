@@ -204,7 +204,7 @@ cargo build -p ai-ex-service --all-features --locked
 cargo build --manifest-path crates/ai-ex-desktop/Cargo.toml --locked
 ```
 
-两次构建都应成功。记录提交号、Windows 版本、模型后端/模型名。本文用明确的 debug 程序路径；`AIex-Desktop.cmd` 会优先运行已有 release 程序，可能不是刚构建的版本。桌面目录若有旧的旁置服务程序，请先同步更新。
+两次构建都应成功。记录提交号、Windows 版本和模型后端。使用下方明确的 debug 程序路径核对本次构建。
 
 准备独立测试配置，已有文件保留：
 
@@ -392,8 +392,8 @@ language = "zh"
 ```powershell
 cargo fmt --all -- --check
 cargo fmt --manifest-path crates/ai-ex-desktop/Cargo.toml -- --check
-pwsh -NoProfile -File tools/check_architecture.ps1
-pwsh -NoProfile -File tools/test_architecture.ps1
+cargo xtask architecture
+cargo test --locked -p xtask --bin xtask architecture::tests
 cargo test --workspace --all-features --locked
 cargo test --manifest-path crates/ai-ex-desktop/Cargo.toml --locked
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings

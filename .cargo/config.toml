@@ -1,5 +1,8 @@
 [alias]
-xtask = "run --package xtask --"
+xtask = "run --locked --package xtask --"
+dev = "run --quiet --locked -p xtask --bin ai-ex-dev --profile devtools --no-default-features --target-dir target -- dev --project ."
+dev-plan = "run --quiet --locked -p xtask --bin ai-ex-dev --profile devtools --no-default-features --target-dir target -- dev-plan --project ."
+desktop = "run --quiet --locked -p xtask --bin ai-ex-dev --profile devtools --no-default-features --target-dir target -- desktop"
 
 [build]
 jobs = 1

@@ -26,9 +26,9 @@ AIex 提供两种入口：普通用户使用可视化首次设置向导；开发
 
 “自选图片”可导入自己的图片包，“隐藏外形”保留对话和声音；舞台点缀只调整装饰。新保存的一号人物场景会记录人物与构图；旧 v1 内置场景恢复初始伙伴。完整场景包含角色设定，仍需预览并确认后应用。
 
-源码用户可双击仓库根目录的 `AIex-Desktop.cmd`。它依次查找 `crates/ai-ex-desktop/target/release` 和 `crates/ai-ex-desktop/target/debug` 中的桌面程序。两处都没有时，脚本通过 PowerShell 7 调用[统一构建入口](../tools/README.md#构建空间与缓存)，检查磁盘空间后编译。无参数启动同样显示欢迎页。
+源码用户在仓库根目录运行 `cargo desktop` 打开欢迎页。启动器检查构建空间并构建当前桌面，失败时不会回退到旧版本。首次对话前先按[构建说明](../README.md#从源码运行)准备服务。
 
-开发者可以双击 `AIex-Desktop-Developer.cmd`，让诊断面板默认展开；桌面端日志和服务原始 stdout/stderr 可以同时查看。
+运行 `cargo desktop --developer` 默认展开诊断面板。
 
 源码开发时也可以使用：
 
@@ -142,7 +142,7 @@ cargo run --manifest-path "crates/ai-ex-desktop/Cargo.toml" -- --config config/a
 需要完全控制进程和配置时，仍可手动执行：
 
 ```powershell
-pwsh -NoProfile -File tools/create_control_token.ps1
+cargo xtask control-token --path config/control.token
 $env:DEEPSEEK_API_KEY = "sk-你的密钥"
 cargo run -p ai-ex-service -- --config config/ai-ex.desktop.example.toml
 cargo run --manifest-path "crates/ai-ex-desktop/Cargo.toml" -- --config config/ai-ex.desktop.example.toml

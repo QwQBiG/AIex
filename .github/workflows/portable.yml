@@ -3,10 +3,12 @@ name: Windows portable acceptance
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'migration/**']
+    branches: [main, 'migration/**', 'maintenance/**']
     paths:
       - '.github/workflows/portable.yml'
       - '.github/actions/prepare-sherpa/action.yml'
+      - '.cargo/config.toml'
+      - 'xtask/src/dev_*.rs'
       - 'native-workers/**'
       - 'xtask/src/portable*.rs'
       - 'xtask/src/python_gate.rs'

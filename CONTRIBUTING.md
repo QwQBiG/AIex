@@ -4,17 +4,17 @@
 
 从[目录说明](docs/PROJECT_LAYOUT.md)确认模块归属。先描述一个真实使用场景，再为改动补充最小回归测试。请用临时目录和合成数据复现问题，避免把用户配置、记忆或声音带入测试。
 
-在 Windows 上使用 PowerShell 7 和 Rust 1.96。桌面和原生工作进程各有独立清单。按改动范围选择验证命令。
+在 Windows 上使用 Rust 1.96 和对应链接器。桌面和原生工作进程各有独立清单。按改动范围选择验证命令。
 
 ```powershell
-./tools/dev.ps1 -Workspace core -Task verify
-./tools/dev.ps1 -Workspace desktop -Task verify
-./tools/dev.ps1 -Workspace native -Task verify
+cargo dev --workspace core --task verify
+cargo dev --workspace desktop --task verify
+cargo dev --workspace native --task verify
 cargo xtask zero-python-source --project .
-./tools/check_architecture.ps1
+cargo xtask architecture
 ```
 
-原生工作进程的运行库准备见[构建说明](docs/NATIVE_WORKERS.md)。构建前可加 `-Plan` 查看命令。完整检查使用锁定依赖，默认单任务编译。Windows 启动脚本使用 CRLF，Rust、Markdown 和配置文件使用 LF，文本使用 UTF-8。
+原生工作进程的运行库准备见[构建说明](docs/NATIVE_WORKERS.md)。将 `cargo dev` 换成 `cargo dev-plan` 可预览命令。完整检查使用锁定依赖，默认单任务编译。Rust、Markdown 和配置文件使用 LF，文本使用 UTF-8。
 
 PR 中说明改动影响、已运行的测试与未验证的设备。修改存储或协议时，写明旧版本如何读取、迁移和回退。用户可见的改动请更新[版本记录](CHANGELOG.md)。
 

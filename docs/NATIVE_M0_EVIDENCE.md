@@ -142,24 +142,12 @@ Qwen 的原始输出为 Extensible Float32 WAV，Sherpa 当前文件读取器要
 
 本次非思考预设未通过：`think:false`、固定派生模板和 `raw` 提示三种受限请求均输出推理内容，并在长度限制处结束。原始提示的真实换行与回复已核对，不能将该结果视为已验证的正常非思考回答。LLM 计算中的取消仍为 `not_run`。固定输入、请求/回复和 `M0Gate=failed` 记录见 `target/m0-ollama-20261029/evidence-20261029.json`、`nothink-result.json`、`raw-result.json` 及对应回复文件。
 
-## 收束与续验入口
-
-按已批准的阻塞规则停止 M0，保留代码、已校验模型和未完成片段；未删除旧 Python，未提交、推送或发布。各后端 owner 已回收自启进程，续验前仍须重新检查进程和工作区状态。最新核心测试证据为 `target/m0-final-workspace-tests-20261029.log` 与同名 `.json`。
-
-下次先读取本页和三个后端的本地证据，集中处理固定本地对话的非思考失败，再补齐实际分发文件、对应源码、许可证及 notices。保留已通过的文件推理结果，只对新变化和失败项复验；非思考、完整输入校验、取消和分发材料全部满足后，才进入 0.9 的模型管理与界面接入。听感、真实设备、GPU 与未安装 Python 的干净环境仍另行验收。
 
 ## 许可与证据位置
 
 模型的[固定版本说明](https://huggingface.co/Qdrant/bge-small-zh-v1.5/blob/46fbe35fd4374a00fee7de77dfddaeb6dd6a2c59/README.md)声明 MIT。`ort` 发布源码含 MIT/Apache-2.0 正文，`tokenizers` 发布源码含 Apache-2.0 正文。ONNX Runtime 上游使用 [MIT 许可证](https://github.com/microsoft/onnxruntime/blob/main/LICENSE)。**这些声明尚未构成完整分发清单**：仍需按实际运行库来源补齐固定版本的许可证、版权与第三方 notices；模型转换来源和分发文件也要闭合核对。
 
-本地详细证据保存在忽略目录 `target/m0-bge-20261029/`，不随源代码提交：
-
-- `evidence-20261029.json`：实际输入摘要、许可材料状态、执行范围及未测项。
-- `normal.stdout.json`、`normal.process.json`：向量、运行库构建信息、时延和采样工作集。
-- `probe-cases.json` 及对应 `*.stderr.log`：正常、缺失运行库和损坏模型的退出结果。
-- `Cargo.toml`、`Cargo.lock`、`src/main.rs`、`run-probe.ps1`：固定依赖、探针实现与受限进程执行方式。
-
-本机续验先恢复 `target/m0-native-backends-20261026/stopped-checkpoint.json` 中的进程级构建环境，并将 `CARGO_HOME` 指向 BGE 探针自己的 `cargo-home`。然后执行其独立清单的 `cargo build --offline --locked`，用 `run-probe.ps1 -RuntimeDll <独立目录中的完整 DLL 路径>` 运行三用例。上述本地探针依赖已核验缓存，不是面向新用户的启动入口。
+当前可重复执行的验证命令见[原生工作进程](NATIVE_WORKERS.md)。
 
 另行尝试的 ORT 1.24.4 官方包仅有未完成片段，未通过完整摘要校验、未解压或执行；相关下载已经停止。当前可行性记录只采用已实际运行的 1.28.2 组合。
 

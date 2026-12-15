@@ -1,26 +1,34 @@
 # 维护工具索引
 
-原生模型验证、架构检查、令牌生成与打包使用 Rust `cargo xtask`。PowerShell 提供开发、打包等入口。旧诊断脚本可在提交 `9ff6f1a` 的 `tools/` 下查阅。系统职责见[架构说明](../docs/ARCHITECTURE.md)，旧功能迁移范围见[退役清单](../docs/LEGACY_RETIREMENT.md)。
+在仓库根目录运行。开发命令由[轻量 Rust 启动器](../xtask/src/dev_main.rs)处理，模型验证、打包、控制令牌和架构检查由 `cargo xtask` 处理。
 
 ## 主线工具
 
-命令示例在仓库根目录的 PowerShell 7 中执行。
-
 ### 构建空间与缓存
 
-日常使用 `./tools/dev.ps1 -Workspace core -Task check`，桌面将 `core` 换为 `desktop`，原生工作进程用 `native`。入口固定复用根 `target` 和 `crates/ai-ex-desktop/target`。`-Plan` 只查看命令和目标，`-Offline` 使用已有依赖，`-Task verify` 顺序执行格式、测试及严格 Clippy。
+```powershell
+cargo dev-plan --workspace desktop --task verify
+cargo dev --task check --package ai-ex-domain
+cargo dev --task test --package ai-ex-service --test-filter native_desktop
+cargo dev --workspace native --task verify
+cargo desktop --preview
+```
 
-开发和打包默认只开一个编译作业，构建盘至少需要 30 GiB 可用空间。可用 `-Jobs` 和 `-MinimumFreeGiB` 单次调整。每个步骤启动前检查空间，执行中约每两秒复查。Windows 10 或 Windows Server 2016 及以上版本通过 Job 对象管理本次启动的 Cargo 及其编译子进程。空间不足或查询失败时，工具停止本次构建并取消后续步骤。检查间隔内的写入、其他卷上的缓存和临时文件仍会消耗空间。直接调用 Cargo 不执行这些空间检查。
+- `cargo dev` 默认检查核心工作区。用 `--workspace desktop` 或 `--workspace native` 选择其他工作区。多个包分别传入 `--package`。验证按格式、测试、Clippy 的顺序执行，任一步失败立即停止。
+- `cargo dev-plan` 输出 JSON，只预览目标构建。首次使用需要 Cargo 编译轻量工具。已有工具可直接执行 `.\target\devtools\ai-ex-dev.exe dev-plan --project .`。
+- `cargo desktop` 构建并运行当前 debug 桌面，支持 `--preview` 和 `--developer`。启动本地服务前请先按[首页说明](../README.md#从源码运行)构建服务。
+- `--offline` 作用于目标任务。要让工具自身也离线启动，请先缓存依赖并设置 `$env:CARGO_NET_OFFLINE = 'true'`。
+- 默认单作业，关闭增量缓存。可用 `--jobs`、`--release` 和 `--keep-incremental` 调整。核心和原生任务共享根 `target/`，桌面使用独立目录。同一个目标目录通过文件锁互斥。
 
-频繁修改时用 `-Package ai-ex-core` 这类单包检查；`-Task test -Package ai-ex-service -TestFilter native_desktop` 只运行匹配测试。过滤器只允许用于 test，verify 保持完整验证。统一入口使用目标目录中的 `.development.lock` 持有进程锁，核心和原生互斥，桌面可以独立构建；任务结束或进程退出后锁释放，遗留空文件无需删除。裸 Cargo 仍使用 Cargo 自己的锁，不参与这个入口的互斥。
+轻量工具启动后检查目标盘可用空间，默认保留 30 GiB。运行中定期复查，空间不足时停止该次构建进程树。这个保护不覆盖 Cargo 编译启动器自身、直接运行 Cargo 或其他卷上的临时文件。
 
-`-Plan` 可在没有 Cargo 的新检出目录预览命令，不创建构建目录。执行任务时，PowerShell 先检查项目盘符的空间，再让 Cargo 在独立的 `devtools` 配置下准备轻量 Rust 工具 `ai-ex-dev`。工具只需要 Windows 适配器和 JSON 库，随后检查目标目录所在卷，获取构建锁并执行任务。默认工具路径为 `target/devtools/ai-ex-dev.exe`。旧入口 `dev_rust_prototype.ps1` 仍可转发同样的参数。
+空间紧张时使用已编译的工具，只读检查增量缓存。
 
-项目的 dev/test 使用 `debug=1`，保留行号及模块调试信息，减少类型和变量调试信息。需要完整调试时，仅为该次进程设置 `CARGO_PROFILE_DEV_DEBUG=2` 或 `CARGO_PROFILE_TEST_DEBUG=2`。默认关闭增量编译，频繁修改时可显式加 `-KeepIncremental`。日常 check/build 仍尊重调用者显式设置的 `CARGO_INCREMENTAL`。工具链、目标和编译参数保持一致，有利于复用已编译依赖。本入口不改全局环境、链接器或 release 优化和断言策略。配置含义见 [Cargo profiles](https://doc.rust-lang.org/cargo/reference/profiles.html#debug)。
+```powershell
+.\target\devtools\ai-ex-dev.exe cache-inventory --project .
+```
 
-`./tools/manage_build_cache.ps1` 默认只查看五个已登记的增量缓存目录。它直接运行本仓库已构建的 `ai-ex-dev.exe` 或 `target/debug/xtask.exe`，空间紧张时不会临时编译。首次使用可在空间充足时先执行一次 `./tools/dev.ps1 -Package ai-ex-domain`。
-
-确认清单并停止所有编译后，加 `-Apply` 才会清理。Rust 工具先核对全部目录的仓库范围、忽略状态、链接、文件类型及锁，遇到源码、只读文件或活跃构建会拒绝。直接运行工具时用 `cache-clean --project . --apply`，通过 `cargo run` 启动会因存在活跃 Cargo 进程而拒绝。清理范围不含模型、`deps`、成品、报告或临时验证源码。不要整目录删除混放这些内容的 `target`。清理后首次编译会较慢。
+停止所有构建并核实清单后，才可显式使用 `cache-clean --project . --apply`。清理范围不含模型、依赖产物、报告和临时验证源码。不要整目录删除混放这些内容的 `target/`。
 
 普通用户从 `AIex.exe` 的“准备本地伙伴”完成模型准备，无需执行本页命令。原生控制、下载导入及声音向导已随 0.9 发布；实际操作见[整体验收流程](../docs/MANUAL_TEST_PLAN.md)。
 
@@ -58,45 +66,26 @@ cargo xtask zero-python-runtime --catalog config/native-catalog.json --archive '
 
 示例使用仓库当前的模型目录。它指向已发布的 0.9 运行包，其中附带旧版项目源码，无法通过 1.0 的检查。验证候选包时请同时替换目录和 ZIP。`failed` 表示存在问题，`incomplete` 表示仍有未检查的内容。
 
-| 工具 | 用途与实际参数 |
+## 常用维护命令
+
+| 任务 | 命令 |
 | --- | --- |
-| [check_architecture.ps1](check_architecture.ps1) | 读取核心工作区与独立桌面的 Cargo 元数据，校验内部依赖方向与包登记。无参数执行正常检查；`-ProbeViolation` 在内存中注入违规依赖，预期退出码为 1，不改写 Cargo 文件。 |
-| [create_control_token.ps1](create_control_token.ps1) | 通过 dev 入口构建 Rust 工具，再生成随机控制令牌。`-Path` 指定文件，默认调用目录下的 `config/control.token`；目标存在时拒绝覆盖，只有明确轮换令牌才使用 `-Force`。 |
-| [package_windows.ps1](package_windows.ps1) | 先构建 Rust 工具，再调用 `portable-build` 打包桌面、服务、迁移器与平台助手，检查版本并生成 ZIP/SHA256。支持 `-OutputDirectory`、`-SkipBuild`、`-Offline`、`-Jobs`、`-MinimumFreeGiB`；使用两套固定目标，已有输出拒绝覆盖。 |
-| [test_development.ps1](test_development.ps1) | 仅编译轻量工具和 Rust 测试。用模拟 Cargo 验证目录复用、增量策略、单包筛选、构建互斥、低空间中止和启动脚本，支持 `-Offline`。旧入口 `test_dev_rust_prototype.ps1` 转发到此处，旧模拟编译器参数不再生效。 |
-| [verify_windows_portable.ps1](verify_windows_portable.ps1) | 验证 ZIP 文件、版本、中文/空格路径与无窗口运行；兼容旧版布局，0.10 要求平台助手和专用画布入口在内的十文件包。`-ArchivePath` 必需；`-EvidenceDirectory` 指定证据父目录，默认 `target`。入口先通过 `dev.ps1` 构建 Rust 工具，每次创建独立子目录并输出 JSON。 |
+| 读取锁定的 Cargo 元数据，检查包与依赖方向 | `cargo xtask architecture` |
+| 注入违规依赖验证检查器，预期退出 1 | `cargo xtask architecture --probe-violation` |
+| 测试启动器、互斥与进程退出 | `cargo test --locked --profile devtools -p xtask --no-default-features --lib --test development_entry` |
+| 生成本机控制令牌 | `cargo xtask control-token --path config/control.token` |
+| 打包 Windows 桌面、服务、迁移器和平台助手 | `cargo xtask portable-build --project . --output dist` |
 
-架构检查使用离线、锁定依赖的 Cargo 元数据：
+令牌已存在时默认拒绝覆盖。仅在明确轮换时使用 `--force`。便携版首次设置会创建自己的令牌。
 
-```powershell
-pwsh -NoProfile -File tools/check_architecture.ps1
-pwsh -NoProfile -File tools/check_architecture.ps1 -ProbeViolation
-```
-
-第二条是拒绝路径检查，应退出 1；不能把它当作应成功的常规命令。
-
-独立管理服务需要令牌时，可指定写入位置：
-
-```powershell
-pwsh -NoProfile -File tools/create_control_token.ps1 -Path 'config/control.token'
-```
-
-令牌属于本机凭据，不应提交到仓库或放入分发包。便携版的首次设置会创建自己的令牌，日常使用无需预先执行本脚本。
-
-打包示例：
-
-```powershell
-pwsh -NoProfile -File tools/package_windows.ps1
-```
-
-打包需要 Rust 与 Windows 链接器。`-SkipBuild` 仅适用于已完成 release 构建的程序，`-Offline` 要求依赖已在本机缓存。分发内容与安装检查边界见 [Windows 便携版](../docs/PORTABLE_WINDOWS.md)。
+打包需要 Rust 与 Windows 链接器，已存在的目标不会被覆盖。`--skip-build` 仅适用于已有 release 构建，`--offline` 需要依赖缓存。详见[便携版说明](../docs/PORTABLE_WINDOWS.md)。
 
 Windows 打包工具另查实际输出盘。便携版按目录和 ZIP 同时存在估算，创建 ZIP 前再查一次。原生运行包与对应源码包按清单中的未压缩大小估算，每处理约 32 MiB 复查剩余容量。以上检查额外预留估算量的 1/64 和 64 MiB。输入长度变化或空间不足会中止打包。检查不会锁定磁盘空间，其他程序仍可能同时写入。失败后可能留下部分文件，重试时请选择新的输出路径。
 
 将 `$archivePath` 设为打包结果中的 ZIP 路径后，可单独验证已有包：
 
 ```powershell
-pwsh -NoProfile -File tools/verify_windows_portable.ps1 -ArchivePath $archivePath
+cargo xtask portable-verify --archive $archivePath --evidence-directory target
 ```
 
 已有验证工具时可以直接运行下列命令，验证机无需安装 Cargo。去掉 `--check-restart` 可跳过合成记忆测试。
@@ -111,10 +100,8 @@ pwsh -NoProfile -File tools/verify_windows_portable.ps1 -ArchivePath $archivePat
 
 ## 架构检查的回归入口
 
-[test_architecture.ps1](test_architecture.ps1) 无参数，通过开发入口运行 `xtask` 的架构单元测试，验证正常登记和违规依赖等情况。它使用测试元数据与独立临时目录，不编辑当前 Cargo 清单；首次运行可能构建 `xtask` 及其 Rust 依赖。
-
 ```powershell
-pwsh -NoProfile -File tools/test_architecture.ps1
+cargo test --locked -p xtask --bin xtask architecture::tests
 ```
 
 架构规则及相应测试见 [architecture.rs](../xtask/src/architecture.rs)。
