@@ -3,13 +3,15 @@ name: Windows portable acceptance
 on:
   workflow_dispatch:
   push:
-    branches: [codex/zero-python]
+    branches: [main, 'migration/**']
     paths:
       - '.github/workflows/portable.yml'
       - '.github/actions/prepare-sherpa/action.yml'
       - 'native-workers/**'
       - 'xtask/src/portable*.rs'
       - 'xtask/src/python_gate.rs'
+      - 'xtask/src/runtime_python_project_source*.rs'
+      - 'crates/ai-ex-model-manager/**'
       - 'config/ai-ex.portable.example.toml'
 
 permissions:

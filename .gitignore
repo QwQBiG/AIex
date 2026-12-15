@@ -142,7 +142,10 @@ config/native-automation.jsonl
 config/native-v1.toml
 config/native-v1.toml.*
 config/native/
-memory_db/*.jsonl
+/config.json
+/memory_db/
+/assets/models/silero_vad.jit
+/data/
 
 # Keep cache directory structure but ignore audio files
 !assets/cache/README.md

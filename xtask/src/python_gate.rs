@@ -137,6 +137,8 @@ fn inspect_sources(project: &Path) -> Result<(usize, Vec<Value>)> {
         .filter(|raw| !raw.is_empty())
     {
         let relative = std::str::from_utf8(raw).map_err(|_| "tracked path is not UTF-8")?;
+        // Export exclusions can hide tracked local state from the ZIP check.
+        crate::runtime_python_gate::project_source::check_project_path(relative)?;
         let path = project.join(relative);
         let missing = inspect_tracked_path(&path, relative, &mut issues)?;
         source_files += 1;

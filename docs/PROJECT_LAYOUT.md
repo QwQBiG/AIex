@@ -78,7 +78,7 @@ docs/                        当前指南、协议、架构、版本和迁移记
 | `docs/protocol/` | 协议样例与跨模块契约资料 |
 | [src/](../src/README.md)、[tests/](../tests/README.md) | 旧模块和当前测试的导航。退役前的源码、测试及依赖可在提交 `9ff6f1a` 下查阅 |
 | `config_examples/*.json` | 旧配置参考；同目录的 JSONL 回放文件仍供 Rust 工具使用 |
-| 根目录的历史报告 | 迁移背景，不作为当前功能或测试通过的证据 |
+| 提交 `9236bbc` 中的旧报告 | 历史设计与实验记录，当前验收结果以对应提交的测试为准 |
 
 旧功能和数据边界见[退役清单](LEGACY_RETIREMENT.md)。源码退役不会迁移本机数据。检查 Git 跟踪的源码与启动命令时运行 `cargo xtask zero-python-source --project .`，发布前另按[工具索引](../tools/README.md)检查实际便携包与运行包。
 
@@ -88,7 +88,7 @@ docs/                        当前指南、协议、架构、版本和迁移记
 | --- | --- |
 | `crates/ai-ex-desktop/assets/` | 当前程序内嵌人物素材，随桌面代码版本化 |
 | `assets/`、`models/` | 旧路线与可选功能资源；是否使用由具体配置决定，不整体装入便携包 |
-| `memory_db/`、根 `config.json` | 可能含历史记忆与本机配置，保留原文件，不按“目录整洁”自动清理 |
+| `memory_db/`、根 `config.json`、`data/` | 本机专用，已加入忽略规则。从旧检出更新前先复制到仓库外，避免 Git 在切换版本时移除原先跟踪的文件 |
 | `config/ai-ex.local.toml`、`config/control.token`、根 `token.json` | 本机配置与令牌，按现有忽略规则处理，不随角色或场景分享 |
 | `native-v1.toml`、`native-bootstrap.toml` 及各自备份/令牌 | 本地准备的独立配置；便携模式位于 `data`，保留个人旧配置 |
 | `native/packages/`、`native/voices/`、`native/jobs/` | 已校验组件、私人参考声音及临时作业，路径由原生配置解析；不进入人物/场景分享 |

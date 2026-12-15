@@ -93,6 +93,10 @@ fn rejects_unsafe_names_duplicates_and_excessive_work() {
     for project in [
         zip(&[("Config.JSON", b"local settings")]),
         zip(&[("MEMORY_DB/backups/example.json.gz", b"private")]),
+        zip(&[("Data/voices/sample.wav", b"private")]),
+        zip(&[("config/Native-Control.Token", b"secret")]),
+        zip(&[("config/native-v1.toml.bak", b"secret")]),
+        zip(&[("config/native/jobs/request.json", b"private")]),
         zip(&[("assets/models/silero_vad.jit", b"old model")]),
         zip(&[("../escape.py", b"x")]),
         zip(&[("Readme.md", b"x"), ("README.md", b"x")]),

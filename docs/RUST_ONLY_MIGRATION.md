@@ -4,7 +4,7 @@
 
 ## 当前身份与入口
 
-本机仓库 `D:\Projects\AIex`；分支 `codex/digital-human-foundation`。GitHub 正式地址为 `https://github.com/QwQBiG/AIex`，旧名 AIA 指向同一 repository ID `1130089481`。本文保留从 2026-10-05 开始的实现与验证检查点；0.8 的实际交付范围见[版本说明](releases/0.8.0-alpha.1.md)，不能用某个历史检查点的结果代表所有后续改动已通过。
+本文保留从 2026-10-05 开始的实现与验证检查点。0.8 的实际交付范围见[版本说明](releases/0.8.0-alpha.1.md)，历史检查点的结果仅适用于当时的版本。
 
 当前产品是 Rust 服务与 eframe/egui 原生桌面；根 workspace 30 个包，桌面使用独立 Cargo 清单。README、桌面启动脚本、打包脚本和 Rust CI 均使用 Cargo/原生程序。Python `main.py` 是历史入口，并非当前产品启动链。
 

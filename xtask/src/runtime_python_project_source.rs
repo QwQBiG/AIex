@@ -96,17 +96,29 @@ pub(crate) fn bounded_zip(data: Vec<u8>) -> Result<SourceZip, String> {
 }
 
 pub(crate) fn check_project_path(name: &str) -> Result<(), String> {
-    if name.eq_ignore_ascii_case("config.json")
-        || name
-            .split('/')
-            .next()
-            .is_some_and(|root| root.eq_ignore_ascii_case("memory_db"))
+    let lower = name.to_ascii_lowercase();
+    let root = lower.split('/').next().unwrap_or_default();
+    if matches!(
+        root,
+        "memory_db" | "data" | "logs" | "config.json" | "token.json"
+    ) || lower.starts_with("config/native/")
+        || lower.starts_with("config/native-v1.toml.")
+        || matches!(
+            lower.as_str(),
+            "config/control.token"
+                | "config/native-control.token"
+                | "config/native-v1.toml"
+                | "config/native-bootstrap.toml"
+                | "config/ai-ex.local.toml"
+                | "config/native-memory.jsonl"
+                | "config/native-automation.jsonl"
+        )
     {
         // Do not read the entry or print private filenames from the memory store.
-        return Err("project ZIP contains local configuration or memory data".into());
+        return Err("project contains local configuration or runtime data".into());
     }
     if name.eq_ignore_ascii_case("assets/models/silero_vad.jit") {
-        return Err("project ZIP contains the retired speech model".into());
+        return Err("project contains the retired speech model".into());
     }
     Ok(())
 }
