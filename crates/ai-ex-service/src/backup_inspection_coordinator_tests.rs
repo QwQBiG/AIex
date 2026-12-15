@@ -1,17 +1,36 @@
 use super::*;
 
 #[cfg(windows)]
-fn hanging_worker() -> BackupInspector {
-    let executable = PathBuf::from(std::env::var_os("SystemRoot").unwrap())
-        .join("System32/WindowsPowerShell/v1.0/powershell.exe");
-    BackupInspector::for_test(
-        executable,
-        vec![
-            "-NoProfile".into(),
-            "-NonInteractive".into(),
-            "-Command".into(),
-            "Start-Sleep -Seconds 60".into(),
-        ],
+struct WorkerFixture(PathBuf);
+
+#[cfg(windows)]
+impl Drop for WorkerFixture {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+        let _ = std::fs::remove_dir(self.0.parent().unwrap());
+    }
+}
+
+#[cfg(windows)]
+fn hanging_worker() -> (BackupInspector, WorkerFixture) {
+    // A libtest child would write its banner into the framed response pipe.
+    let dir = std::env::temp_dir().join(format!("inspection-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir(&dir).unwrap();
+    let worker = WorkerFixture(dir.join("worker.exe"));
+    let status = std::process::Command::new("rustc")
+        .args([
+            "--edition=2024",
+            "-Cdebuginfo=0",
+            "tests/support/hanging_worker.rs",
+            "-o",
+        ])
+        .arg(&worker.0)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    (
+        BackupInspector::for_test(worker.0.clone(), Vec::new()),
+        worker,
     )
 }
 
@@ -40,7 +59,7 @@ async fn wait_started(inspector: &BackupInspector) {
 #[cfg(windows)]
 #[tokio::test]
 async fn timeout_reaps_owned_child_and_releases_the_only_slot() {
-    let inspector = hanging_worker();
+    let (inspector, _worker) = hanging_worker();
     let owner = inspector.clone();
     let task =
         tokio::spawn(async move { owner.inspect(request(), Duration::from_millis(700)).await });
@@ -67,7 +86,7 @@ async fn timeout_reaps_owned_child_and_releases_the_only_slot() {
 #[cfg(windows)]
 #[tokio::test]
 async fn shutdown_cancels_and_reaps_the_active_child() {
-    let inspector = hanging_worker();
+    let (inspector, _worker) = hanging_worker();
     let owner = inspector.clone();
     let task = tokio::spawn(async move { owner.inspect(request(), Duration::from_secs(30)).await });
     wait_started(&inspector).await;
@@ -88,7 +107,7 @@ async fn shutdown_cancels_and_reaps_the_active_child() {
 #[cfg(windows)]
 #[tokio::test]
 async fn abandoned_request_reaps_before_another_can_start() {
-    let inspector = hanging_worker();
+    let (inspector, _worker) = hanging_worker();
     let owner = inspector.clone();
     let task = tokio::spawn(async move { owner.inspect(request(), Duration::from_secs(30)).await });
     wait_started(&inspector).await;

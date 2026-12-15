@@ -104,4 +104,4 @@ docs/                        当前指南、协议、架构、版本和迁移记
 
 移动模块时保留存储键、协议版本和人物标识，检查所有模块声明、资源路径、示例及文档链接，再执行相关测试。界面代码的目录调整还需验证启动与关键操作；离屏结果不能替代真实设备验收。
 
-Git 换行规则集中在根 `.gitattributes`：Rust、TOML、Markdown 等使用 LF，Windows 批处理文件使用 CRLF。Rust 格式继续使用 `cargo fmt`。
+Git 换行规则集中在根 `.gitattributes`：Rust、TOML、Markdown 等使用 LF。Rust 格式继续使用 `cargo fmt`。

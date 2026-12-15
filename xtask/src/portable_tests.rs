@@ -127,7 +127,9 @@ fn archive_allowlist_hash_and_existing_output_are_verified() {
     fs::create_dir(&package).unwrap();
     fs::create_dir(package.join("data")).unwrap();
     let contents: Vec<_> = required_files().collect();
-    assert_eq!(contents.len(), 10);
+    assert_eq!(contents.len(), 9);
+    assert!(contents.contains(&"ai-ex-platform-helper.exe"));
+    assert!(contents.iter().all(|name| !name.ends_with(".cmd")));
     for name in &contents {
         fs::write(package.join(name), format!("fixture {name}")).unwrap();
     }

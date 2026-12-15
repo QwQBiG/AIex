@@ -13,7 +13,7 @@ pub use hotkeys::WindowsHotkeys;
 
 use std::io;
 
-/// --version/--help are headless; --test-window is the only visible entry.
+/// No arguments or --test-window open the canvas. Other modes are headless.
 pub fn run_helper(arguments: &[String]) -> io::Result<()> {
     helper::run(arguments)
 }

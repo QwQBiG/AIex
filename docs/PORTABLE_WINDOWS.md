@@ -21,7 +21,7 @@
 
 设置页的“合成模板回放”是可选功能，需要单独准备图片清单。它记录 dry-run 动作，支持聊天暂停、手动恢复和停止，不会控制真实游戏或发送键鼠。准备方式见[模板回放说明](TEMPLATE_GAME.md)。
 
-“专用窗口操作”是独立的真实 Windows 入口，默认无许可。由你运行 `AIex-Test-Window.cmd` 打开专用画布，按[原生操作说明](NATIVE_DESKTOP.md)授权精确程序路径，保存手动单步或视觉目标，再切回画布用快捷键执行。不要把合成回放配置当作真实许可。
+“专用窗口操作”是独立的真实 Windows 入口，默认无许可。由你运行 `ai-ex-platform-helper.exe` 打开专用画布，按[原生操作说明](NATIVE_DESKTOP.md)授权精确程序路径，保存手动单步或视觉目标，再切回画布用快捷键执行。不要把合成回放配置当作真实许可。
 
 运行设置独立保存主动输出、冷却、免打扰、静音时段、快捷键和字幕开关。快捷键默认不注册，每次重启后需显式应用；悬浮字幕只跟随实际播放。导出诊断创建新文件，不导出原始对话日志。
 
@@ -39,7 +39,6 @@ AIex-Windows-x64-0.10.0-alpha.1/
 ├── ai-ex-service.exe
 ├── ai-ex-migrate.exe
 ├── ai-ex-platform-helper.exe
-├── AIex-Test-Window.cmd
 ├── AIex.portable
 ├── 开始使用.txt
 ├── LICENSE.txt

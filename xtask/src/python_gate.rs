@@ -783,7 +783,7 @@ version = "0.1"
         fs::create_dir(&root).unwrap();
         fs::create_dir(root.join("data")).unwrap();
         let files: Vec<_> = crate::portable::required_files().collect();
-        assert_eq!(files.len(), 10);
+        assert_eq!(files.len(), 9);
         for file in files.iter().filter(|file| **file != "开始使用.txt") {
             fs::write(root.join(file), b"synthetic").unwrap();
         }

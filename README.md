@@ -36,7 +36,7 @@
 
 ## 从源码运行
 
-桌面、服务、迁移器、模型工作进程和开发工具使用 Rust。推理依赖原生运行库。在 Windows 上准备 Rust 1.96 和对应的链接器，然后从仓库根目录运行以下命令。
+桌面、服务、迁移器、模型工作进程、测试和打包工具均用 Rust 编写。Windows 验收由 `xtask` 中的 `windows-ci` 执行。语音和推理仍需相应的原生运行库。在 Windows 上准备 Rust 1.96 和对应的链接器，然后从仓库根目录运行以下命令。
 
 ```powershell
 cargo dev --task build --package ai-ex-service --package ai-ex-migrate --package ai-ex-platform-windows

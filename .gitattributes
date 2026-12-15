@@ -22,6 +22,3 @@ docs/PORTABLE_THIRD_PARTY.txt -whitespace
 *.tsv text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
-*.ps1 text eol=crlf
-*.bat text eol=crlf
-*.cmd text eol=crlf

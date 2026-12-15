@@ -19,6 +19,7 @@ pub(crate) struct ArchiveLayout {
     pub(crate) requires_migrator: bool,
     pub(crate) requires_license: bool,
     pub(crate) requires_platform: bool,
+    pub(crate) legacy_shortcut: bool,
     pub(crate) file_count: usize,
     pub(crate) extracted_bytes: u64,
     pub(crate) incomplete_bytes: u64,
@@ -91,7 +92,7 @@ fn expected_files(version: [u32; 3]) -> BTreeSet<&'static str> {
         files.extend(["LICENSE.txt", "THIRD-PARTY-LICENSES.txt"]);
     }
     if version >= [0, 10, 0] {
-        files.extend(["ai-ex-platform-helper.exe", "AIex-Test-Window.cmd"]);
+        files.insert("ai-ex-platform-helper.exe");
     }
     files
 }
@@ -150,7 +151,7 @@ pub(crate) fn inspect<R: Read + Seek>(
     let name = filename
         .strip_suffix(".zip")
         .ok_or("Invalid archive filename")?;
-    let expected = expected_files(numeric);
+    let mut expected = expected_files(numeric);
     let mut files = BTreeSet::new();
     let mut extracted_bytes = 0;
     let mut incomplete_bytes = 0;
@@ -187,6 +188,10 @@ pub(crate) fn inspect<R: Read + Seek>(
             continue;
         }
         let relative = &path[name.len() + 1..];
+        // The published preview also shipped a redundant double-click shortcut.
+        if version == "0.10.0-alpha.1" && relative == "AIex-Test-Window.cmd" {
+            expected.insert("AIex-Test-Window.cmd");
+        }
         if !expected.contains(relative) || !files.insert(relative.to_owned()) {
             return Err("Archive contains an unexpected or duplicate file".into());
         }
@@ -204,6 +209,7 @@ pub(crate) fn inspect<R: Read + Seek>(
         requires_migrator: numeric >= [0, 8, 0],
         requires_license: numeric >= [0, 9, 0],
         requires_platform: numeric >= [0, 10, 0],
+        legacy_shortcut: files.contains("AIex-Test-Window.cmd"),
         file_count: files.len(),
         extracted_bytes,
         incomplete_bytes,
@@ -278,7 +284,7 @@ mod tests {
             (
                 "AIex-Windows-x64-0.10.0-beta.1.zip",
                 [0, 10, 0],
-                10,
+                9,
                 true,
                 true,
                 true,
@@ -291,6 +297,26 @@ mod tests {
             assert_eq!(result.requires_migrator, migrator);
             assert_eq!(result.requires_license, licenses);
             assert_eq!(result.requires_platform, platform);
+        }
+    }
+
+    #[test]
+    fn only_the_released_preview_accepts_the_old_shortcut() {
+        for version in ["0.10.0-alpha.1", "0.10.0-beta.1", "1.0.0"] {
+            let root = format!("AIex-Windows-x64-{version}");
+            let filename = format!("{root}.zip");
+            let mut files = entries(&filename, [0, 10, 0]);
+            let current = inspect(archive(&files), &filename).unwrap();
+            assert!(!current.legacy_shortcut);
+            files.push(format!("{root}/AIex-Test-Window.cmd"));
+            let result = inspect(archive(&files), &filename);
+            if version == "0.10.0-alpha.1" {
+                assert!(result.unwrap().legacy_shortcut);
+                files.retain(|file| !file.ends_with("ai-ex-platform-helper.exe"));
+                assert!(inspect(archive(&files), &filename).is_err());
+            } else {
+                assert!(result.is_err());
+            }
         }
     }
 
