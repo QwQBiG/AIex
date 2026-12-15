@@ -1,4 +1,18 @@
-# AIex Protocol v1
+# Provider protocol v1
+
+[简体中文](#简体中文) · [All guides](../README.md)
+
+Implement `ai_ex_protocol::ModelBackend` to expose a provider to the Rust core. Advertise supported capabilities, return a displayable health state, stream typed events for each request and implement cancellation by turn ID where supported. Declare unsupported cancellation explicitly.
+
+[Stream events](model-stream.schema.json) distinguish text, reasoning, tool calls, structured results, usage, completion and failure. Keep vendor-specific fields inside the adapter or structured payload.
+
+Preserve the [event envelope](event-envelope.schema.json) during recording and replay. Keep its version, event, trace and session IDs, timestamps, source and payload. Use a null turn ID for events outside a turn. Existing language model ports use `LegacyModelBackend` to adapt to this interface.
+
+## 简体中文
+
+[English](README.md) · [中文索引](../README.zh-CN.md)
+
+## AIex Protocol v1
 
 `ai-ex-protocol` 是 Provider 与 Rust 核心之间的稳定边界。Provider 可以在 Rust、Python 或 Node 独立进程中实现同一语义；核心只依赖能力声明、健康状态和版本化流事件。
 

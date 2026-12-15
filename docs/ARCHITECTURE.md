@@ -1,8 +1,27 @@
-# 当前架构与扩展边界
+# Architecture and data flow
 
-本文描述 0.10.0-alpha.1 的数字伙伴架构，保留人物、合成回放和原生模型准备，加入 Windows 原生窗口操作、来源记忆迁移和陪伴设置。交付范围和验证见[版本说明](releases/0.10.0-alpha.1.md)；迁移基线见[0.8 版本说明](releases/0.8.0-alpha.1.md)。源码和资源归属见[项目目录](PROJECT_LAYOUT.md)，未来设计见[演进路线](DIGITAL_HUMAN_ROADMAP.md)，操作入口见[整体验收流程](MANUAL_TEST_PLAN.md)。
+[简体中文](#简体中文) · [All guides](README.md)
 
-M0 与 0.9 的 Windows CPU 文件链路已通过，0.10 复用其固定运行组件、目录和对应源码。Windows 动作使用假系统调用与无窗口进程测试，记忆迁移另验证原生合成库。1.0 开发分支已移除受 Git 跟踪的 Python 源码和依赖清单。Rust `xtask` 通过控制协议对独立的便携服务实例执行重启与合成记忆检查，具体入口见[维护工具](../tools/README.md)。完整发行环境、真实窗口、设备及私人旧库副本仍待验收。
+Start with the [crate map](PROJECT_LAYOUT.md). The desktop owns drafts, visual state and presentation. The service owns the active session and composes the runtime. Only the service connects model providers, device adapters and memory storage.
+
+### Trace a request
+
+1. The desktop sends an authenticated request over the [loopback protocol](CONTROL_PROTOCOL.md). The service checks the active profile and runtime state.
+2. The core coordinates recall and sends the request through a model port. Provider adapters normalize streamed events. Native inference runs in supervised worker processes.
+3. The desktop renders the reply. Speech playback has its own clock. [Captions and expression](SPEECH_PRESENTATION.md) follow playback events.
+4. Stored records carry a profile ID. A scene changes the character and display combination. The active identity determines [memory scope](PERSONA_MEMORY.md).
+
+Keep [synthetic replay](TEMPLATE_GAME.md) separate from [Windows input](NATIVE_DESKTOP.md). The service enforces permissions and owns the audit trail. For a new adapter, start at the core port and run `cargo xtask architecture`. See [contributing](../CONTRIBUTING.md) for workspace checks.
+
+## 简体中文
+
+[English](ARCHITECTURE.md) · [中文索引](README.zh-CN.md)
+
+## 当前架构与扩展边界
+
+本文描述 0.10.0-alpha.1 的数字伙伴架构，保留人物、合成回放和原生模型准备，加入 Windows 原生窗口操作、来源记忆迁移和陪伴设置。交付范围和验证见[版本说明](releases/0.10.0-alpha.1.md#简体中文)；迁移基线见[0.8 版本说明](releases/0.8.0-alpha.1.md#简体中文)。源码和资源归属见[项目目录](PROJECT_LAYOUT.md#简体中文)，未来设计见[演进路线](DIGITAL_HUMAN_ROADMAP.md#简体中文)，操作入口见[整体验收流程](MANUAL_TEST_PLAN.md#简体中文)。
+
+M0 与 0.9 的 Windows CPU 文件链路已通过，0.10 复用其固定运行组件、目录和对应源码。Windows 动作使用假系统调用与无窗口进程测试，记忆迁移另验证原生合成库。1.0 开发分支已移除受 Git 跟踪的 Python 源码和依赖清单。Rust `xtask` 通过控制协议对独立的便携服务实例执行重启与合成记忆检查，具体入口见[维护工具](../tools/README.md#简体中文)。完整发行环境、真实窗口、设备及私人旧库副本仍待验收。
 
 ## 1. 运行结构与状态归属
 
@@ -67,7 +86,7 @@ flowchart TB
 | `native_runtime` | 原生配置 CAS、模型操作、私人声音绑定、共享托管对话客户端及试听生命周期 |
 | `native_ports` | 将本地语音、转写和嵌入接入现有端口；每句话读取当前声音和播放开关 |
 
-快循环通过 `ai-ex-automation::ReflexSession` 执行动作；慢观察不取得输入或暂停恢复权限。合成宿主只构造 `DryRunAutomationPort` 并处理清单图片，不获得真实输入权限。聊天、转写和语音占用参与同一暂停仲裁，完整合同见[模板回放](TEMPLATE_GAME.md)。
+快循环通过 `ai-ex-automation::ReflexSession` 执行动作；慢观察不取得输入或暂停恢复权限。合成宿主只构造 `DryRunAutomationPort` 并处理清单图片，不获得真实输入权限。聊天、转写和语音占用参与同一暂停仲裁，完整合同见[模板回放](TEMPLATE_GAME.md#简体中文)。
 
 原生 `NativeDesktopHost` 独立持有窗口绑定、有限帧/动作预算、当前画面和操作 ID；`NativeDesktopPort` 将协调器授予的真实许可逐批核对后交给 Windows 适配器。捕获在自有隔离进程完成，输入只记录实际被系统接受的前缀。控制客户端消失不丢失 owner，暂停和停止先同步撤销代次，迟到结果不能发布。新的手动单步先捕获新画面，视觉只提供受限动作建议；不自动循环、补发或重试。
 
@@ -156,7 +175,7 @@ Sherpa、Qwen 和 BGE 按后端隔离 worker 与 DLL 目录；模型大文件由
 
 试听复用 `SpeechQueue`、`SpeechActivity`、`AudioPlayer` 与 `EventHub`，不另建播放器。默认播放关闭；保存开关后仍需单独点击试听。试听持有自己的代次与活动 guard，直到合成取消/回收和实际播放结束。`SpeechPreviewStarted` 只更新声音投影，不增加聊天轮次；事件在 EventHub 的有序锁内核对当前代次。停止只撤销自己的代次，带原 turn/sentence 的 inactive 事件不能清掉较新的嘴型或字幕。关闭服务释放试听上下文里的队列 sender，避免阻塞播放线程退出。
 
-完整的固定输入与源码归档流程见[原生发行工具](../xtask/NATIVE_DISTRIBUTION.md)。运行包的对应源码归档作为已声明字节保存，不递归展开或执行；配置、私人声音、凭据和记忆不进入公开分发材料。
+完整的固定输入与源码归档流程见[原生发行工具](../xtask/NATIVE_DISTRIBUTION.md#简体中文)。运行包的对应源码归档作为已声明字节保存，不递归展开或执行；配置、私人声音、凭据和记忆不进入公开分发材料。
 
 ## 4. 一轮对话的完整流转
 
@@ -169,7 +188,7 @@ Sherpa、Qwen 和 BGE 按后端隔离 worker 与 DLL 目录；模型大文件由
 
 模型、召回、排队与末尾分句等待都处于可取消范围。核心的单次端口取消及外形调用采用 250 毫秒异步等待上限；原生适配器另外持有请求和租约，后台实际回收遵守上文的 worker 合同，不能把核心等待超时视为进程已经退出。语音先停，外形后清理；失败产生诊断事件。同步阻塞适配器、事件发布和存储写入不受同一上限统一约束。
 
-StageRouter 依据 `Speech` 能力分组清理；外形扩展应与语音执行器分开。VTS/OBS 尚未接入原生播放时间线，仍消费生成时的舞台动作。详见[声音与表达](SPEECH_PRESENTATION.md)。
+StageRouter 依据 `Speech` 能力分组清理；外形扩展应与语音执行器分开。VTS/OBS 尚未接入原生播放时间线，仍消费生成时的舞台动作。详见[声音与表达](SPEECH_PRESENTATION.md#简体中文)。
 
 桌面不能仅用快照序号推进聊天游标：快照不携带正文。周期刷新先补拉事件到目标序号；若事件已经更新到更晚的位置，丢弃旧快照。事件服务的 `instance_id` 区分不同运行实例，避免新实例序号追平时误认旧历史。短断线沿用游标补齐，缓冲区缺口或实例变化则明确提示历史不完整，保留已显示文字并结束旧流状态。普通命令排队与合并后的打断/急停分别调度，关闭桌面取消网络等待；结果未知的请求不自动重发。
 
@@ -196,19 +215,19 @@ StageRouter 依据 `Speech` 能力分组清理；外形扩展应与语音执行�
 | `entities` / `knowledge` | 从记录建立有来源的实体候选，提供媒体描述、标签与结构化特征查询 |
 | `management` / `maintenance` | 确认笔记、更正、遗忘与显式媒体维护，持久写入成功后才发布修改 |
 
-向量模型通过 `EmbeddingPort` 注入；没有配置时保持本地检索。旧备份、媒体快照与显式 Chroma v2 快照由 `ai-ex-migrate` 转换，桌面不直接连接旧数据库。实体候选不等于已核实事实，媒体元数据也不等于自动理解或原始附件迁移；格式、导入范围与原生库验收限制见[Rust 迁移记录](RUST_ONLY_MIGRATION.md)。
+向量模型通过 `EmbeddingPort` 注入；没有配置时保持本地检索。旧备份、媒体快照与显式 Chroma v2 快照由 `ai-ex-migrate` 转换，桌面不直接连接旧数据库。实体候选不等于已核实事实，媒体元数据也不等于自动理解或原始附件迁移；格式、导入范围与原生库验收限制见[Rust 迁移记录](RUST_ONLY_MIGRATION.md#简体中文)。
 
 ### 记忆管理的数据流
 
 桌面通过控制协议提交 `MemoryRequest`，Runtime actor 负责与回合、角色切换和停止请求协调，再通过 `MemoryPort::manage` 调用存储；桌面不直接读取或改写 JSONL。活动回合期间拒绝管理，桌面还会等实际播放结束。列表只读；新建、更正、遗忘完成持久写入后，再清空当前短期上下文并停止旧表现。桌面以成功应答为准清空聊天显示，保留聊天输入草稿。
 
-应答 `MemoryReply` 同时返回结果与执行后的运行快照。确认修改成功时，桌面检查服务实例并把快照序号作为已清理对话的边界，拒绝迟到旧事件重建聊天；不会用较早快照倒退当前序号。列表应答中的快照不推进聊天游标，避免跳过尚未收到的正文。协议结构与分页预算见[控制协议](CONTROL_PROTOCOL.md)。
+应答 `MemoryReply` 同时返回结果与执行后的运行快照。确认修改成功时，桌面检查服务实例并把快照序号作为已清理对话的边界，拒绝迟到旧事件重建聊天；不会用较早快照倒退当前序号。列表应答中的快照不推进聊天游标，避免跳过尚未收到的正文。协议结构与分页预算见[控制协议](CONTROL_PROTOCOL.md#简体中文)。
 
 所有请求校验 `profile_id`；更正和遗忘同时校验记录 ID 与 `expected_revision`，防止旧页面覆盖较新的记录。记录的 `revision` 与角色设定版本彼此独立。持久修改先写入并同步同目录唯一临时文件，再替换原文件；失败时不把内存列表提前改成成功状态。该边界针对单个服务进程，不提供多个独立进程共同编辑文件的事务保证。
 
 记录来源分为自动记录、用户笔记和用户更正。确认笔记优先参与当前角色召回，仍受总条数限制；自动记录按相关性选择，不视为已确认事实。列表独立支持关键词、分类和分页；超长单条通过 `truncated_ids` 明确表示只传输了片段，查看不会截断原始文件。
 
-桌面为每次操作分配请求 ID，切换角色后丢弃不再匹配的旧应答；笔记草稿按角色暂存。写入结果未知时保留草稿并要求先刷新核对，禁止自动重发。单条删除不会查找其他记录或角色设定中的同义信息，完整历史恢复与概念级遗忘仍未实现。面向用户的完整边界见[记忆工作台](MEMORY_WORKSPACE.md)。
+桌面为每次操作分配请求 ID，切换角色后丢弃不再匹配的旧应答；笔记草稿按角色暂存。写入结果未知时保留草稿并要求先刷新核对，禁止自动重发。单条删除不会查找其他记录或角色设定中的同义信息，完整历史恢复与概念级遗忘仍未实现。面向用户的完整边界见[记忆工作台](MEMORY_WORKSPACE.md#简体中文)。
 
 ## 6. 生命周期与后续扩展
 

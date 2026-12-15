@@ -1,10 +1,24 @@
-# 角色包
+# Character packs
 
-角色包保存人格设定、稳定档案 ID、版本、作者与使用条件，便于在不同场景和外形下复用。图片外形继续使用独立的 [外形包](APPEARANCE_PACKS.md)，角色记忆按 [档案 ID](PERSONA_MEMORY.md) 隔离。
+[简体中文](#简体中文) · [All guides](README.md)
+
+Use a pack to share a persona, stable profile ID, version, author and usage terms. For examples, open [小艾](../config/characters/companion.toml) or [阿星](../config/characters/host.toml). Import into a draft, review the identity and settings, then apply. Check which [memory profile](PERSONA_MEMORY.md) will be active.
+
+To export, edit the draft, supply author and usage terms, and choose **导出当前草稿**. Use a new file in an existing parent directory, or select a folder to create `character.toml` inside it. Reopen the exported copy to check it before sharing.
+
+Use an [appearance pack](APPEARANCE_PACKS.md) for art and a [scene](SCENE_PACKS.md) for a combination. Keep private memories and local settings out of shared files.
+
+## 简体中文
+
+[English](CHARACTER_PACKS.md) · [中文索引](README.zh-CN.md)
+
+## 角色包
+
+角色包保存人格设定、稳定档案 ID、版本、作者与使用条件，便于在不同场景和外形下复用。图片外形继续使用独立的 [外形包](APPEARANCE_PACKS.md#简体中文)，角色记忆按 [档案 ID](PERSONA_MEMORY.md#简体中文) 隔离。
 
 ## 使用已有角色
 
-无需输入路径也可以从[角色收藏](CHARACTER_LIBRARY.md)选择内置示例或自己收藏的设定，载入草稿后再预览应用。列表还支持新建、复制独立身份、版本保留、搜索和移出后撤销。
+无需输入路径也可以从[角色收藏](CHARACTER_LIBRARY.md#简体中文)选择内置示例或自己收藏的设定，载入草稿后再预览应用。列表还支持新建、复制独立身份、版本保留、搜索和移出后撤销。
 
 桌面进入“角色与外形 → 角色设定与收藏 → 角色包（导入 / 导出）”，输入文件路径，点击“导入为草稿”。可使用仓库提供的两个示例：
 
@@ -48,7 +62,7 @@ live_mode = "controlled"
 
 ## 当前边界
 
-- 导入/应用不改写服务启动配置。可将已应用的角色与外形设为[启动组合](SCENE_PACKS.md)，由桌面在重开时恢复；未设置时仍使用 `[persona]` 中的初始角色。收藏列表与启动选择分别管理。
+- 导入/应用不改写服务启动配置。可将已应用的角色与外形设为[启动组合](SCENE_PACKS.md#简体中文)，由桌面在重开时恢复；未设置时仍使用 `[persona]` 中的初始角色。收藏列表与启动选择分别管理。
 - 包不会自动启用输入源、改变模型或声音，也不运行脚本；`live_mode` 保留为人格字段，不能替代服务层的直播行为配置。
 - 暂不支持压缩包、在线素材库、依赖下载和可视化节点编排。当前可独立选择角色包与图片外形包，再用桌面场景面板保存组合；声音与行为尚未加入场景包。
 - 收藏拒绝同一身份、同一版本保存不同内容；应用到服务时仍未实现并发编辑的版本冲突检测、自动合并或降级迁移。

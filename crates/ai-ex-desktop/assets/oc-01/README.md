@@ -1,4 +1,23 @@
-# 一号人物素材
+# First character artwork
+
+[简体中文](#简体中文) · [All guides](../../../../docs/README.md)
+
+The project author supplied the original character. Persona settings determine the name and identity. Preserve the approved portrait and background.
+
+| File | Use |
+| --- | --- |
+| `portrait.png` | Master artwork for full-length and close-up framing |
+| `blink.png`, `speaking.png` | Aligned eye and mouth regions composited over the portrait |
+| `expressions.png` | Static six-panel expression reference |
+| `welcome.png`, `focus.png`, `success.png`, `encourage.png` | Static gallery poses |
+
+Keep placement coordinates in `oc_portrait_patches.rs` separate from the other character. The assets retain their backgrounds and have no skeletal rig or automatic mapping from the six-panel sheet.
+
+## 简体中文
+
+[English](README.md) · [中文索引](../../../../docs/README.zh-CN.md)
+
+## 一号人物素材
 
 一号人物使用项目作者提供的 OC。银灰短发、灰紫眼睛、画面右侧的两枚淡紫发夹、同侧眼下小痣和淡紫领结沿用认可主图。人物称呼与人格仍由用户的角色设定决定。
 

@@ -1,8 +1,31 @@
-# AIex 桌面端快速使用
+# Desktop guide
 
-普通使用请先看[Windows 便携版](PORTABLE_WINDOWS.md)：完整解压后双击 `AIex.exe`。整体测试从[界面体验清单](MANUAL_TEST_PLAN.md)开始；分层与状态归属见[架构说明](ARCHITECTURE.md)。下文同时保留源码开发入口。
+[简体中文](#简体中文) · [All guides](README.md)
 
-本文适用于 0.10.0-alpha.1：默认内嵌 OC“一号人物”，保留人物、场景和本地模型向导。记忆页可核对主体与来源，设置页提供陪伴设置、字幕、诊断、合成回放及独立的[原生窗口单步](NATIVE_DESKTOP.md)。新功能的直接验收步骤见[测试流程](MANUAL_TEST_PLAN.md)。
+Open [the portable app](PORTABLE_WINDOWS.md). Choose **先体验外形** for an offline preview. Return home to configure chat. You can change the artwork later without starting a new character.
+
+### Start a conversation
+
+1. Choose **准备本地伙伴** → **创建本地设置** → **本地对话**. Review the runtime and model packages before confirming. For a server you already run, use [connection settings](MODEL_BACKENDS.md).
+2. Choose **开始对话**. Type a short message and press **Ctrl+Enter**. **Enter** adds a line break. Verify that a reply appears before enabling audio.
+3. Use **角色与外形** for character settings and art, **场景组合** to save a combination, and **记忆** to review notes. Check unsaved edits before leaving a page.
+4. Open **设置与诊断** for connection settings, runtime preferences or diagnostic export. Inspect exported files before posting them.
+
+### If the service disconnects
+
+With automatic startup enabled, let the desktop manage the service. If you start it yourself, use the same bind address, token path and configuration on both sides. Check the selected model and endpoint, restart the service after configuration changes, then reconnect. Keep tokens private.
+
+For a source checkout, check the example configuration with `cargo run -p ai-ex-service -- --config config/ai-ex.desktop.example.toml --check`. Use `cargo desktop --developer` to inspect detailed logs locally. See the [manual checks](MANUAL_TEST_PLAN.md) for a test sequence.
+
+## 简体中文
+
+[English](DESKTOP_USER_GUIDE.md) · [中文索引](README.zh-CN.md)
+
+## AIex 桌面端快速使用
+
+普通使用请先看[Windows 便携版](PORTABLE_WINDOWS.md#简体中文)：完整解压后双击 `AIex.exe`。整体测试从[界面体验清单](MANUAL_TEST_PLAN.md#简体中文)开始；分层与状态归属见[架构说明](ARCHITECTURE.md#简体中文)。下文同时保留源码开发入口。
+
+本文适用于 0.10.0-alpha.1：默认内嵌 OC“一号人物”，保留人物、场景和本地模型向导。记忆页可核对主体与来源，设置页提供陪伴设置、字幕、诊断、合成回放及独立的[原生窗口单步](NATIVE_DESKTOP.md#简体中文)。新功能的直接验收步骤见[测试流程](MANUAL_TEST_PLAN.md#简体中文)。
 
 AIex 提供两种入口：普通用户使用可视化首次设置向导；开发者可以继续使用命令行、配置文件和终端日志。桌面端只通过本地 control 协议连接 `ai-ex-service`，不会直接持有模型、VTS 或音频对象。
 
@@ -26,7 +49,7 @@ AIex 提供两种入口：普通用户使用可视化首次设置向导；开发
 
 “自选图片”可导入自己的图片包，“隐藏外形”保留对话和声音；舞台点缀只调整装饰。新保存的一号人物场景会记录人物与构图；旧 v1 内置场景恢复初始伙伴。完整场景包含角色设定，仍需预览并确认后应用。
 
-源码用户在仓库根目录运行 `cargo desktop` 打开欢迎页。启动器检查构建空间并构建当前桌面，失败时不会回退到旧版本。首次对话前先按[构建说明](../README.md#从源码运行)准备服务。
+源码用户在仓库根目录运行 `cargo desktop` 打开欢迎页。启动器检查构建空间并构建当前桌面，失败时不会回退到旧版本。首次对话前先按[构建说明](../README.zh-CN.md#从源码运行)准备服务。
 
 运行 `cargo desktop --developer` 默认展开诊断面板。
 
@@ -73,9 +96,9 @@ cargo run -p ai-ex-service -- --config "config/ai-ex.local.toml" --serve
 
 同一控制地址只运行一个服务。旁置发布程序需要同步升级桌面与服务，旧服务不认识新增运行参数。源码回退构建可能耗时，进度显示在原始终端；发布环境应将服务程序放在桌面程序旁边。
 
-自动验收范围包括启动偏好、自定义令牌、已有服务认证、配置保留与冲突检测、图片解码、状态回退、启动组合和记忆管理。具体验证结果以[版本说明](releases/0.8.0-alpha.1.md)为准；真实模型与音频设备、独立服务关闭和整机重连请按[整体验收流程](MANUAL_TEST_PLAN.md)记录实际结果。
+自动验收范围包括启动偏好、自定义令牌、已有服务认证、配置保留与冲突检测、图片解码、状态回退、启动组合和记忆管理。具体验证结果以[版本说明](releases/0.8.0-alpha.1.md#简体中文)为准；真实模型与音频设备、独立服务关闭和整机重连请按[整体验收流程](MANUAL_TEST_PLAN.md#简体中文)记录实际结果。
 
-外形面板支持一号人物、初始伙伴和自定义图片角色，也可隐藏外形。内置插画包含在程序内，显示为浅色底圆角卡片；无需选择文件。舞台配色只影响装饰，不改变人物服装。自己的 PNG/JPEG 图片可通过文件夹包导入，详见[图片外形包](APPEARANCE_PACKS.md)。
+外形面板支持一号人物、初始伙伴和自定义图片角色，也可隐藏外形。内置插画包含在程序内，显示为浅色底圆角卡片；无需选择文件。舞台配色只影响装饰，不改变人物服装。自己的 PNG/JPEG 图片可通过文件夹包导入，详见[图片外形包](APPEARANCE_PACKS.md#简体中文)。
 
 ## 普通用户界面
 
@@ -96,13 +119,13 @@ Bilibili 事件会在开发者日志中显示“已接受”和“反应建议�
 
 在“设置与诊断 → 连接设置”勾选“启用长期记忆”，保存后重启对应服务。关闭该选项不会删除已保存记录；记忆保存在本机，参与对话的片段会发送给选用的模型。新配置默认启用，重新编辑时尊重已有选择。
 
-连接并同步角色后，打开“记忆”。可以先查找现有记录，或展开“记下一件事”，填写笔记并点击“记住这件事”；点击“更正”会自动展开编辑器，不再需要的单条记录可“遗忘”并核对确认。自动记录与用户明确笔记分开标注，较长记录会明确显示为片段。完整操作见[记忆工作台](MEMORY_WORKSPACE.md)。
+连接并同步角色后，打开“记忆”。可以先查找现有记录，或展开“记下一件事”，填写笔记并点击“记住这件事”；点击“更正”会自动展开编辑器，不再需要的单条记录可“遗忘”并核对确认。自动记录与用户明确笔记分开标注，较长记录会明确显示为片段。完整操作见[记忆工作台](MEMORY_WORKSPACE.md#简体中文)。
 
 新建、更正和遗忘成功后，当前短期上下文与聊天显示重新开始，聊天输入草稿保留。下一轮优先召回当前角色的确认笔记，但仍受条数上限限制。相同信息在其他记录或角色设定中需要分别处理；单条遗忘不会清除全部同义信息。
 
 回复或播放尚未结束时先等待或打断，保存期间暂缓新聊天和角色切换。写入结果未知时，界面保留笔记草稿，先刷新核对，不能直接重发。切换角色后的旧响应不会替换新角色列表，未保存笔记按角色在本次会话中分别保留。
 
-重新启动可继续使用同一档案 ID 的持久记忆；完整聊天显示与全部短期历史恢复尚未实现。约五分钟的手动检查见[整体验收流程](MANUAL_TEST_PLAN.md)。
+重新启动可继续使用同一档案 ID 的持久记忆；完整聊天显示与全部短期历史恢复尚未实现。约五分钟的手动检查见[整体验收流程](MANUAL_TEST_PLAN.md#简体中文)。
 
 ## 开发者模式：可视化日志 + 终端原始日志
 

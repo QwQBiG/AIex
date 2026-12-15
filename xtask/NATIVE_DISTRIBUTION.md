@@ -1,4 +1,22 @@
-# 原生发行工具
+# Build a native distribution
+
+[简体中文](#简体中文) · [All guides](../docs/README.md)
+
+Use new output paths throughout. The tools inspect explicitly supplied files. They check sizes and SHA256 digests without downloading models or executing nested source archives.
+
+1. Pin the source revision, lockfiles, worker code and [distribution inputs](../docs/native-distribution/README.md). Use the full 40-character commit ID.
+2. Export a project ZIP with the exclusions in the [build sequence](#构建顺序). Run `cargo xtask native-project-check <project.zip> <commit>`. Regenerate the ZIP from the reviewed revision before release. The commit comment alone cannot establish file identity.
+3. Run `cargo xtask native-sources --spec <sources.json> --output <sources.zip>` and `cargo xtask native-sources-check <sources.zip> <commit>`. Stop on failure.
+4. Build the three workers from that revision. Record the source bundle size and digest in `corresponding_sources`. Use `native-bundle` to create the runtime ZIP and manifest.
+5. Use `native-catalog` to derive a candidate catalog. In a separate location run `cargo xtask zero-python-runtime --catalog <catalog.json> --archive <runtime.zip>`. Both `failed` and `incomplete` block publication.
+
+Replace all angle-bracket placeholders with actual paths or values before running the commands.
+
+## 简体中文
+
+[English](NATIVE_DISTRIBUTION.md) · [中文索引](../docs/README.zh-CN.md)
+
+## 原生发行工具
 
 所有入口使用 `cargo xtask`，输出必须是尚不存在的新路径。工具只读取显式输入，按大小与 SHA256 核对文件；不扫描个人目录、不下载模型、不执行嵌套源码归档。
 

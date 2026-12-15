@@ -1,6 +1,22 @@
-# Windows CPU 原生分发输入
+# Windows CPU distribution inputs
 
-本目录记录固定的 Windows CPU 原生组件、来源与随附材料。0.10 应用复用已发布的 0.9 CPU Runtime、模型目录及对应源码；已发布包以内嵌材料和摘要为准，不因当前源码的版本更新而改变。当前 Rust 输入清单跟随源码锁文件，供之后明确重新构建时核对；不表示分发了新的 0.10 推理运行包。验证范围见[迁移路线](../NATIVE_MIGRATION.md)和[0.9 版本记录](../releases/0.9.0-alpha.1.md)。
+[简体中文](#简体中文) · [All guides](../README.md)
+
+The 0.10 app uses the published 0.9 CPU runtime, catalog and corresponding sources. Use the original release digests and bundled notices to verify that release. Current lockfiles and inventories are inputs for a future rebuild.
+
+- [Runtime files](runtime-files.json) identify the Sherpa and ONNX Runtime libraries, models and sources.
+- [Ollama CPU inventory](ollama-cpu-files.json) records pinned paths, byte counts and SHA256 values.
+- [Worker dependencies](rust-workers.json) document the separate worker workspace and license materials.
+
+Follow the [distribution sequence](../../xtask/NATIVE_DISTRIBUTION.md) to rebuild. Verify the source bundle before deriving the runtime manifest and catalog. Keep third-party notices with the matching binaries.
+
+## 简体中文
+
+[English](README.md) · [中文索引](../README.zh-CN.md)
+
+## Windows CPU 原生分发输入
+
+本目录记录固定的 Windows CPU 原生组件、来源与随附材料。0.10 应用复用已发布的 0.9 CPU Runtime、模型目录及对应源码；已发布包以内嵌材料和摘要为准，不因当前源码的版本更新而改变。当前 Rust 输入清单跟随源码锁文件，供之后明确重新构建时核对；不表示分发了新的 0.10 推理运行包。验证范围见[迁移路线](../NATIVE_MIGRATION.md#简体中文)和[0.9 版本记录](../releases/0.9.0-alpha.1.md#简体中文)。
 
 ## 固定范围
 

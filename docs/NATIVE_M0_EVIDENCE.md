@@ -1,6 +1,18 @@
-# M0 原生验证证据
+# Native validation evidence
 
-最新整理：2026-11-02。**M0 的 Windows CPU 原生文件链路已于 2026-10-31 通过**；0.9 已完成本机服务/桌面回归、正式运行组件的文件推理和便携包检查。控制/文件测试、产品推理和设备验收分别记录，不能互相替代。阶段门槛见[迁移路线](NATIVE_MIGRATION.md)，最终交付见[0.9 版本说明](releases/0.9.0-alpha.1.md)。下文保留 M0 的成功与此前失败记录。
+[简体中文](#简体中文) · [All guides](README.md)
+
+The initial Windows CPU file-based workflow passed on 31 October 2026. This page records the inputs, measurements and limits of that run, followed by later integration checks. Use the exact model and runtime versions when comparing timings.
+
+Distinguish verified model files, worker requests, generated audio and actual hardware playback. An offline file test cannot establish microphone quality, interruption timing on a device or end-to-end setup on a different machine. Use [worker probes](NATIVE_WORKERS.md) to reproduce the file checks and the [manual test plan](MANUAL_TEST_PLAN.md) for device tests.
+
+## 简体中文
+
+[English](NATIVE_M0_EVIDENCE.md) · [中文索引](README.zh-CN.md)
+
+## M0 原生验证证据
+
+最新整理：2026-11-02。**M0 的 Windows CPU 原生文件链路已于 2026-10-31 通过**；0.9 已完成本机服务/桌面回归、正式运行组件的文件推理和便携包检查。控制/文件测试、产品推理和设备验收分别记录，不能互相替代。阶段门槛见[迁移路线](NATIVE_MIGRATION.md#简体中文)，最终交付见[0.9 版本说明](releases/0.9.0-alpha.1.md#简体中文)。下文保留 M0 的成功与此前失败记录。
 
 ## 0.9 发行验证（2026-11-02 整理）
 
@@ -30,7 +42,7 @@
 
 该正式探针记录 BGE 冷加载 17,371 ms、默认声音调用 31,681 ms、参考克隆调用 56,140 ms、两文件识别阶段 7,243 ms。验收使用 4 个逻辑处理器、低优先级并伴有后台编译，属于功能验证，不构成与旧运行包的性能比较；调用耗时不是首次可听发声指标。没有调用 Python、打开 GUI 或音频设备，也没有人工评估听感和声纹相似度。先前开发包结果仍保存在 `target/native-provider-20261101/utf8-verification.json`，正式探针与便携验证报告由发布流程保存。
 
-正式 Runtime 为 206,546,614 B、SHA256 `035e49d14cd0851ff8c3035c5196a89ad5eb81df72847ef8aef4f9ec60a0ea36`；Sources 为 148,287,163 B、SHA256 `a42d05d404890f56e237a2dcbf7de847dda31169183ce9e19f6ca7171966b6bc`；便携包为 53,270,482 B、SHA256 `bf760bb8fec0f0bab2d281c1218d5622cae7de88447ebef0a9ca348273748b1a`。运行组件源码固定为 `d32feac5ef1c5b3eb7f47a3c547d4ba95c7aca74`，冻结快照保留构建时点的文案；最终状态以[版本说明](releases/0.9.0-alpha.1.md)为准，发布后文档更新不改变运行组件或源码摘要。
+正式 Runtime 为 206,546,614 B、SHA256 `035e49d14cd0851ff8c3035c5196a89ad5eb81df72847ef8aef4f9ec60a0ea36`；Sources 为 148,287,163 B、SHA256 `a42d05d404890f56e237a2dcbf7de847dda31169183ce9e19f6ca7171966b6bc`；便携包为 53,270,482 B、SHA256 `bf760bb8fec0f0bab2d281c1218d5622cae7de88447ebef0a9ca348273748b1a`。运行组件源码固定为 `d32feac5ef1c5b3eb7f47a3c547d4ba95c7aca74`，冻结快照保留构建时点的文案；最终状态以[版本说明](releases/0.9.0-alpha.1.md#简体中文)为准，发布后文档更新不改变运行组件或源码摘要。
 
 0.9 Rust 分发库存与现有 13 个原生源码归档合计采用 260 条 Sources 输入，数量由实际清单计算。锁文件摘要 `97eedfd42e7b7135512c5d906c6e78db21824d8704b5909cdebf54c0917bdb23`，元数据、全部归档核对、许可原文及已有输出拒绝路径的结果在 `target/native-inventory-20261101/{metadata,summary,validation}.json`；旧 2026-10-31 的 238 包记录仍属于下面的 M0 历史。
 
@@ -39,14 +51,14 @@
 | 服务级真实 CPU 模型组合 | 通过上述显式文字/记忆/打断/重启用例；音频适配器另有文件链路结果，不外推到设备 |
 | 中文/空格路径的原生链路 | 正式 Runtime 的完整文件推理及退出回收已通过，未使用真实设备 |
 | 最终便携包、Runtime ZIP、对应源码及本地 SHA256 | 全部通过；公开下载文件按发布流程在上传后独立复核 |
-| 真实扬声器、麦克风、听感、音色相似度及实际抢话 | not_run；由用户按[操作流程](MANUAL_TEST_PLAN.md)触发 |
+| 真实扬声器、麦克风、听感、音色相似度及实际抢话 | not_run；由用户按[操作流程](MANUAL_TEST_PLAN.md#简体中文)触发 |
 | GPU 包、未安装 Python 的干净 Windows、完整离线桌面重启 | not_run |
 
 0.9 保留原来的 OC、角色/场景、记忆工作台和外部连接；不删除 125 个旧 Python 文件。0.10 / 1.0 仍未完成，0.9 大版本发布后暂停等待用户测试。
 
 ## 2026-10-31 原生工作进程验收
 
-新增 `native-workers/` 独立 Rust 工作区，三个后端使用现有受限 stdio 协议与监督器；`cargo xtask native-probe` 先校验必要文件，再启动独立工作进程并核对实际退出。完整参数见[验证入口](NATIVE_WORKERS.md)。使用文件音频，没有启动麦克风、扬声器、桌面窗口或键鼠。
+新增 `native-workers/` 独立 Rust 工作区，三个后端使用现有受限 stdio 协议与监督器；`cargo xtask native-probe` 先校验必要文件，再启动独立工作进程并核对实际退出。完整参数见[验证入口](NATIVE_WORKERS.md#简体中文)。使用文件音频，没有启动麦克风、扬声器、桌面窗口或键鼠。
 
 | 后端 | 实际 Windows CPU 结果 | 范围 |
 | --- | --- | --- |
@@ -62,7 +74,7 @@
 
 缺 DLL、大小/摘要错误在启动前拒绝；重新计算正确摘要的坏 ONNX 实际进入原生加载后失败，界限保持在自有工作进程。启动错误保留原错误类型和原因，并带实际退出状态、强制回收标记及最多 8 KiB 的 stderr。普通关闭非 0 和取消期间自然崩溃均不会报告成功，预期强杀单独记录。大帧发送与等待共用截止时间，发送超时后终止不完整 stdio 会话。
 
-固定分发输入见[原生分发清单](native-distribution/README.md)：Ollama 定义为官方固定版本的 32 文件 CPU 子集，逐文件大小/摘要、ZIP 条目与 28 个程序签名均核对；未下载的 GPU 内容不属于该输入，整 ZIP 校验字段仍为 `false`。Sherpa/ORT 的 DLL、13 个原生源码归档、38 份原生许可/notices 与 Rust 工作进程锁定依赖材料均归档。238 个 registry 源码包逐 SHA 对照锁文件，运行与构建依赖分开记录。项目 MIT 正文为根目录 `LICENSE`。这不替代 0.9 实际程序包的文件、源码与许可随包检查。
+固定分发输入见[原生分发清单](native-distribution/README.md#简体中文)：Ollama 定义为官方固定版本的 32 文件 CPU 子集，逐文件大小/摘要、ZIP 条目与 28 个程序签名均核对；未下载的 GPU 内容不属于该输入，整 ZIP 校验字段仍为 `false`。Sherpa/ORT 的 DLL、13 个原生源码归档、38 份原生许可/notices 与 Rust 工作进程锁定依赖材料均归档。238 个 registry 源码包逐 SHA 对照锁文件，运行与构建依赖分开记录。项目 MIT 正文为根目录 `LICENSE`。这不替代 0.9 实际程序包的文件、源码与许可随包检查。
 
 最新完整主工作区回归为 615 项通过、2 项忽略、退出 0；之后监督器针对发送/退出/诊断的回归为 inference 23 项、xtask 5 项通过，严格 Clippy 与 fmt 通过。原生支持库 4 项测试、三个 worker 实际构建及严格 Clippy 通过；架构检查 38 包、13 正反例通过。测试范围重叠，数量不能相加。桌面未改动，前轮 156 项通过、6 项忽略的结果不作为本轮 UI 验收。
 
@@ -147,7 +159,7 @@ Qwen 的原始输出为 Extensible Float32 WAV，Sherpa 当前文件读取器要
 
 模型的[固定版本说明](https://huggingface.co/Qdrant/bge-small-zh-v1.5/blob/46fbe35fd4374a00fee7de77dfddaeb6dd6a2c59/README.md)声明 MIT。`ort` 发布源码含 MIT/Apache-2.0 正文，`tokenizers` 发布源码含 Apache-2.0 正文。ONNX Runtime 上游使用 [MIT 许可证](https://github.com/microsoft/onnxruntime/blob/main/LICENSE)。**这些声明尚未构成完整分发清单**：仍需按实际运行库来源补齐固定版本的许可证、版权与第三方 notices；模型转换来源和分发文件也要闭合核对。
 
-当前可重复执行的验证命令见[原生工作进程](NATIVE_WORKERS.md)。
+当前可重复执行的验证命令见[原生工作进程](NATIVE_WORKERS.md#简体中文)。
 
 另行尝试的 ORT 1.24.4 官方包仅有未完成片段，未通过完整摘要校验、未解压或执行；相关下载已经停止。当前可行性记录只采用已实际运行的 1.28.2 组合。
 

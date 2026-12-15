@@ -1,4 +1,23 @@
-# 图片外形包
+# Portraits and appearance packs
+
+[简体中文](#简体中文) · [All guides](README.md)
+
+Choose **外形与自定义图片** to try an included portrait or import a PNG or JPEG. The first portrait supports close-up and full-length framing. Its expression sheet is a static reference. Appearance changes leave the profile, voice, model and memories intact.
+
+To generate a sample and inspect it from the repository root, use a new output folder.
+
+```text
+cargo run --manifest-path "crates/ai-ex-desktop/Cargo.toml" --example create_image_pack -- "my-image-character"
+cargo run --manifest-path "crates/ai-ex-desktop/Cargo.toml" -- --preview --appearance-pack "my-image-character"
+```
+
+Pass a directory or its `appearance.toml` to `--appearance-pack` with `--preview`. Keep each image within 2048 × 2048 and 4 MiB. All encoded images together must fit 32 MiB and 16,777,216 pixels. Check each state in preview and keep artwork credits and usage terms when sharing a [scene](SCENE_PACKS.md).
+
+## 简体中文
+
+[English](APPEARANCE_PACKS.md) · [中文索引](README.zh-CN.md)
+
+## 图片外形包
 
 AIex 的图片角色可以使用自己的立绘和表情图片，独立于 VTube Studio。外形包只决定视觉表现，不改变角色身份、模型、声音或记忆。当前支持文件夹形式的 PNG/JPEG 包，尚未提供压缩包导入、在线下载或图形化包编辑器。
 
@@ -13,7 +32,7 @@ AIex 的图片角色可以使用自己的立绘和表情图片，独立于 VTube
 
 选择一号人物时，离线预览可展开“OC 素材册”，查看正式立绘、六表情参考和四张动作图。六表情是整张参考图；动作图是独立静态插画，翻看它们不会修改实际外形或驱动对话口型。
 
-两位人物均保留原画背景，以圆角卡片呈现，不是透明桌面悬浮人物。细微呼吸和离散局部贴层不是 Live2D、骨骼或实时五官变形。舞台配色仅调整装饰，不重新绘制人物和服装。人物选择与 OC 构图可随[场景](SCENE_PACKS.md)保存；旧 v1 场景继续使用初始伙伴。
+两位人物均保留原画背景，以圆角卡片呈现，不是透明桌面悬浮人物。细微呼吸和离散局部贴层不是 Live2D、骨骼或实时五官变形。舞台配色仅调整装饰，不重新绘制人物和服装。人物选择与 OC 构图可随[场景](SCENE_PACKS.md#简体中文)保存；旧 v1 场景继续使用初始伙伴。
 
 ![一号人物的半身、眼口状态与全身展示（实际离屏渲染）](assets/oc-states.png)
 
@@ -91,4 +110,4 @@ blink = "images/blink.png"
 - 每个图片文件最多 4 MiB，全包编码后图片最多 32 MiB；单图最大 2048 × 2048，总像素最多 16 × 1024 × 1024。内存还包含解码过程、纹理和界面开销，不应把像素预算当作完整进程内存上限。
 - 文件扩展名与实际内容均需属于 PNG/JPEG；不运行包内代码，不自动访问网络。
 
-验证范围包括清单版本与路径、缺图和大小边界、PNG/JPEG 解码、口型对应的纹理选择、打断/断线回退、后台导入失败与偏好重载。当前版本的实际验收记录见[版本说明](releases/0.8.0-alpha.1.md)。原生文件拖放的完整交互和真实语音长时间联动仍需实机验收。
+验证范围包括清单版本与路径、缺图和大小边界、PNG/JPEG 解码、口型对应的纹理选择、打断/断线回退、后台导入失败与偏好重载。当前版本的实际验收记录见[版本说明](releases/0.8.0-alpha.1.md#简体中文)。原生文件拖放的完整交互和真实语音长时间联动仍需实机验收。

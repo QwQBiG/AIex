@@ -1,4 +1,39 @@
-# 维护工具索引
+# Development and maintenance commands
+
+[简体中文](#简体中文) · [All guides](../docs/README.md)
+
+Run commands from the repository root. Use Rust 1.96 and a matching Windows linker. The [launcher](../xtask/src/dev_main.rs) builds separately from the workspace it controls.
+
+| Goal | Command |
+| --- | --- |
+| Preview the desktop verification plan as JSON | `cargo dev-plan --workspace desktop --task verify` |
+| Check one crate | `cargo dev --task check --package ai-ex-domain` |
+| Run a focused service test | `cargo dev --task test --package ai-ex-service --test-filter native_desktop` |
+| Verify the native workspace | `cargo dev --workspace native --task verify` |
+| Preview the desktop | `cargo desktop --preview` |
+| Check dependency boundaries | `cargo xtask architecture` |
+
+Build the service and helpers as described in the [source quick start](../README.md#build-on-windows) before starting local chat. Verification runs formatting, tests and Clippy in order. Repeat `--package` to select several crates.
+
+### Disk space and offline use
+
+The first plan can compile the lightweight launcher. Target builds default to one job with incremental compilation off and reserve 30 GiB. This check covers the target volume during the managed build. Direct Cargo commands and initial launcher compilation fall outside that check. Core and native builds share a target directory. The desktop uses a separate one.
+
+For a read-only inventory use `.\target\devtools\ai-ex-dev.exe cache-inventory --project .` after building the launcher. Review the paths and stop builds before considering cleanup. Cache dependencies before using `--offline`. Set `CARGO_NET_OFFLINE=true` for the launcher itself when offline.
+
+### Package and verify
+
+Use `cargo xtask portable-build --project . --output dist` with a fresh destination. Keep the ZIP and SHA256 sidecar together. Run `cargo xtask portable-verify --archive <zip-path> --evidence-directory target` with the actual archive path. Add `--check-restart` for the synthetic restart test. Use [worker probes](../docs/NATIVE_WORKERS.md) and [source bundle checks](../xtask/NATIVE_DISTRIBUTION.md) separately.
+
+### Inspect older data
+
+[Back up first](../SECURITY.md). Try `cargo run --locked -p ai-ex-migrate -- --check-legacy-config --input config_examples/basic_config.json` on the supplied example. Use separate outputs for conversions. See [data migration](../docs/RUST_ONLY_MIGRATION.md) and the [Chroma bridge](../docs/CHROMA_BRIDGE.md).
+
+## 简体中文
+
+[English](README.md) · [中文索引](../docs/README.zh-CN.md)
+
+## 维护工具索引
 
 在仓库根目录运行。开发命令由[轻量 Rust 启动器](../xtask/src/dev_main.rs)处理，模型验证、打包、控制令牌和架构检查由 `cargo xtask` 处理。
 
@@ -16,7 +51,7 @@ cargo desktop --preview
 
 - `cargo dev` 默认检查核心工作区。用 `--workspace desktop` 或 `--workspace native` 选择其他工作区。多个包分别传入 `--package`。验证按格式、测试、Clippy 的顺序执行，任一步失败立即停止。
 - `cargo dev-plan` 输出 JSON，只预览目标构建。首次使用需要 Cargo 编译轻量工具。已有工具可直接执行 `.\target\devtools\ai-ex-dev.exe dev-plan --project .`。
-- `cargo desktop` 构建并运行当前 debug 桌面，支持 `--preview` 和 `--developer`。启动本地服务前请先按[首页说明](../README.md#从源码运行)构建服务。
+- `cargo desktop` 构建并运行当前 debug 桌面，支持 `--preview` 和 `--developer`。启动本地服务前请先按[首页说明](../README.zh-CN.md#从源码运行)构建服务。
 - `--offline` 作用于目标任务。要让工具自身也离线启动，请先缓存依赖并设置 `$env:CARGO_NET_OFFLINE = 'true'`。
 - 默认单作业，关闭增量缓存。可用 `--jobs`、`--release` 和 `--keep-incremental` 调整。核心和原生任务共享根 `target/`，桌面使用独立目录。同一个目标目录通过文件锁互斥。
 
@@ -30,7 +65,7 @@ cargo desktop --preview
 
 停止所有构建并核实清单后，才可显式使用 `cache-clean --project . --apply`。清理范围不含模型、依赖产物、报告和临时验证源码。不要整目录删除混放这些内容的 `target/`。
 
-普通用户从 `AIex.exe` 的“准备本地伙伴”完成模型准备，无需执行本页命令。原生控制、下载导入及声音向导已随 0.9 发布；实际操作见[整体验收流程](../docs/MANUAL_TEST_PLAN.md)。
+普通用户从 `AIex.exe` 的“准备本地伙伴”完成模型准备，无需执行本页命令。原生控制、下载导入及声音向导已随 0.9 发布；实际操作见[整体验收流程](../docs/MANUAL_TEST_PLAN.md#简体中文)。
 
 | Rust 入口 | 作用与文档 |
 | --- | --- |
@@ -52,7 +87,7 @@ cargo desktop --preview
 | `cargo xtask zero-python --project . --distribution <已解压的便携包目录>` | 检查跟踪文件、Cargo 绑定、明确启动命令、分发文件与 PE 静态导入，列出剩余问题与检查限制 |
 | `cargo xtask zero-python-runtime --catalog <模型目录 JSON> --archive <运行组件 ZIP>` | 核对运行包摘要、脚本、PE 静态导入、工作进程与对应源码 |
 
-参数、JSON 输入及打包顺序见[原生发行工具](../xtask/NATIVE_DISTRIBUTION.md)。原生源码和运行包静态检查只读取指定归档，不执行或落盘其中的文件。便携版打包与 `portable-verify` 会启动程序，只对可信构建使用。
+参数、JSON 输入及打包顺序见[原生发行工具](../xtask/NATIVE_DISTRIBUTION.md#简体中文)。原生源码和运行包静态检查只读取指定归档，不执行或落盘其中的文件。便携版打包与 `portable-verify` 会启动程序，只对可信构建使用。
 
 `zero-python-source` 可在打包前独立执行。`passed_for_scope` 表示源码检查通过，未跟踪文件不在范围内。发布时还要用 `zero-python` 检查解压后的便携包，用 `zero-python-runtime` 检查原生运行包。静态检查无法覆盖动态加载、嵌入解释器、间接生成的命令或远端服务，仍须在未安装 Python 的 Windows 上验证构建与离线运行。
 
@@ -78,7 +113,7 @@ cargo xtask zero-python-runtime --catalog config/native-catalog.json --archive '
 
 令牌已存在时默认拒绝覆盖。仅在明确轮换时使用 `--force`。便携版首次设置会创建自己的令牌。
 
-打包需要 Rust 与 Windows 链接器，已存在的目标不会被覆盖。`--skip-build` 仅适用于已有 release 构建，`--offline` 需要依赖缓存。详见[便携版说明](../docs/PORTABLE_WINDOWS.md)。
+打包需要 Rust 与 Windows 链接器，已存在的目标不会被覆盖。`--skip-build` 仅适用于已有 release 构建，`--offline` 需要依赖缓存。详见[便携版说明](../docs/PORTABLE_WINDOWS.md#简体中文)。
 
 Windows 打包工具另查实际输出盘。便携版按目录和 ZIP 同时存在估算，创建 ZIP 前再查一次。原生运行包与对应源码包按清单中的未压缩大小估算，每处理约 32 MiB 复查剩余容量。以上检查额外预留估算量的 1/64 和 64 MiB。输入长度变化或空间不足会中止打包。检查不会锁定磁盘空间，其他程序仍可能同时写入。失败后可能留下部分文件，重试时请选择新的输出路径。
 
@@ -113,7 +148,7 @@ cargo test --locked -p xtask --bin xtask architecture::tests
 | 组件诊断 | 桌面“导出脱敏诊断”只导出已记录的状态，缺失表示未知。需要主动检查时用 `ai-ex-service --config <配置.toml> --check`，可能访问已配置的服务或设备 |
 | 旧配置校验 | 用 `ai-ex-migrate --input OLD.json --preview` 预览转换，再用 `ai-ex-service --config NEW.toml --validate-config` 离线检查已生成的新配置 |
 | VTS 热键、表情和输入参数 | 连接 VTube Studio 后，在桌面选择“发现 VTS 人物热键”“核对 VTS 表情映射”“嘴部参数”或“声音参数”。切换模型后重新查询 |
-| 对话与发声耗时 | “设置与诊断”中打开详细诊断，查看本轮首段文本与首次播放请求。实际听到声音和打断到静音的延迟需按[整体验收流程](../docs/MANUAL_TEST_PLAN.md)测量 |
+| 对话与发声耗时 | “设置与诊断”中打开详细诊断，查看本轮首段文本与首次播放请求。实际听到声音和打断到静音的延迟需按[整体验收流程](../docs/MANUAL_TEST_PLAN.md#简体中文)测量 |
 | GPU 状态与调优 | 托管对话目前使用 CPU。旧脚本的固定耗时建议不能作为本版测量结果，GPU 加速和显存占用须在相应运行包上另测 |
 
 ### 汇总文件推理耗时
@@ -130,7 +165,7 @@ cargo xtask native-timings 'D:\NativeValidation\run-01.json' 'D:\NativeValidatio
 
 ## Rust 离线迁移与检查
 
-新增 `ai-ex-service --validate-config` 离线验证和 `ai-ex-migrate --memory-backup` 旧备份文本/向量/元数据迁移与 `ai-ex-service --reindex-memory` 当前角色索引重建；使用步骤、格式与数据边界见[完全 Rust 化记录](../docs/RUST_ONLY_MIGRATION.md)。语句分块的 Release 对照基准在 `crates/ai-ex-text/benches/sentence_stream.rs`，记忆检索与启动缓存对照在 `crates/ai-ex-memory/benches/recall.rs`；均由 Cargo 执行，不需要 Python。
+新增 `ai-ex-service --validate-config` 离线验证和 `ai-ex-migrate --memory-backup` 旧备份文本/向量/元数据迁移与 `ai-ex-service --reindex-memory` 当前角色索引重建；使用步骤、格式与数据边界见[完全 Rust 化记录](../docs/RUST_ONLY_MIGRATION.md#简体中文)。语句分块的 Release 对照基准在 `crates/ai-ex-text/benches/sentence_stream.rs`，记忆检索与启动缓存对照在 `crates/ai-ex-memory/benches/recall.rs`；均由 Cargo 执行，不需要 Python。
 
 旧 JSON 配置可先执行 `ai-ex-migrate --input OLD.json --preview`，在终端检查转换后的 TOML 和未映射字段提示；预览不会写文件。结果可能包含个人配置，请勿直接分享。确认后以 `--output NEW.toml` 代替 `--preview`，迁移器只写新文件并拒绝覆盖。未映射字段只报告名称，不自动迁移，需要自行核对。
 
@@ -195,4 +230,4 @@ cargo xtask native-timings 'D:\NativeValidation\run-01.json' 'D:\NativeValidatio
 
 ### Chroma v2 快照桥接
 
-`ai-ex-migrate --chroma-copy-export` 用固定的原生服务打开明确指定的旧库工作副本并导出快照；`--chroma-export` 也可从指定的只读 v2 API 导出。`--chroma-snapshot` 将支持的主记忆、独立实体候选和声明的来源关联转换为新 JSONL，并保留原始归档。原生 SQLite/HNSW 合成库的复制、导出和导入已验证，真实旧库仍需用户用关闭后的副本验收。详细操作和边界见 [Chroma 桥接说明](../docs/CHROMA_BRIDGE.md)；工具不会自动打开现用数据库。
+`ai-ex-migrate --chroma-copy-export` 用固定的原生服务打开明确指定的旧库工作副本并导出快照；`--chroma-export` 也可从指定的只读 v2 API 导出。`--chroma-snapshot` 将支持的主记忆、独立实体候选和声明的来源关联转换为新 JSONL，并保留原始归档。原生 SQLite/HNSW 合成库的复制、导出和导入已验证，真实旧库仍需用户用关闭后的副本验收。详细操作和边界见 [Chroma 桥接说明](../docs/CHROMA_BRIDGE.md#简体中文)；工具不会自动打开现用数据库。

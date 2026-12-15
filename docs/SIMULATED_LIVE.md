@@ -1,4 +1,22 @@
-# 模拟直播回放
+# Replay live events offline
+
+[简体中文](#简体中文) · [All guides](README.md)
+
+From the repository root, run
+
+```text
+cargo run -p ai-ex-simulator -- --input config/simulated-live.jsonl --speed 20
+```
+
+The simulator replays [sample events](../config/simulated-live.jsonl) at 20 times their recorded speed. Inspect each event’s priority, filter decision, suggested response and the final accepted count. Use a fresh report path for comparisons.
+
+The event bus uses `EventEnvelope<LiveEvent>`. Replay tests event handling without logging into a platform. Test actual network access separately with the [Bilibili connector](BILIBILI_CONNECTOR.md).
+
+## 简体中文
+
+[English](SIMULATED_LIVE.md) · [中文索引](README.zh-CN.md)
+
+## 模拟直播回放
 
 Phase 3 提供平台无关的直播事件总线和 JSONL 回放器。事件先在边界转换成统一 `EventEnvelope<LiveEvent>`，再经过事件优先级、去重、观众冷却和队列容量策略。
 

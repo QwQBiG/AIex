@@ -1,4 +1,18 @@
-# AIex 遗留 Python 退役清单
+# Update an older checkout
+
+[简体中文](#简体中文) · [All guides](README.md)
+
+Before switching revisions, stop the application and copy `config.json`, `memory_db/` and any personal recordings or model files outside the repository. Keep a separate copy of portable `data/`. Older commits tracked some local files, so a checkout can remove them.
+
+Use the [historical inventory](PYTHON_INVENTORY.tsv) to find a retired path and its capability ID. Look up that ID in the [acceptance matrix](LEGACY_CAPABILITY_MATRIX.tsv) for the Rust entry point and limits. The historical baseline is available in commit `9ff6f1a`.
+
+[Inspect copies](../tools/README.md) and write converted data to a new destination. Check profile identities, counts and representative notes before switching. For rollback, reopen the previous application with its untouched data copy.
+
+## 简体中文
+
+[English](LEGACY_RETIREMENT.md) · [中文索引](README.zh-CN.md)
+
+## AIex 遗留 Python 退役清单
 
 ## 开发分支已移除的内容
 
@@ -14,7 +28,7 @@
 | 记忆、来源、实体、媒体和备份 | Rust 存储、显式迁移器与原生 Chroma 工作副本。使用真实嵌入或词法回退，移除哈希伪向量。 |
 | 模板、视觉和输入 | 有界合成回放与真实窗口单步分开。原生操作经过许可和审计，未把合成结果计作实机验收。 |
 | 旧调优分支与诊断 | 合并重复优化变体，改用实际事件耗时、组件状态、原生探针和离线统计。固定性能建议不作为实测报告。 |
-| 工程与测试 | Cargo 分别管理核心、桌面和原生工作进程。Rust `xtask` 负责构建、缓存维护、架构、诊断、分发和源码检查。构建与预览命令见[维护指南](../tools/README.md)。 |
+| 工程与测试 | Cargo 分别管理核心、桌面和原生工作进程。Rust `xtask` 负责构建、缓存维护、架构、诊断、分发和源码检查。构建与预览命令见[维护指南](../tools/README.md#简体中文)。 |
 
 ## 回查与回退
 
@@ -22,7 +36,7 @@
 
 ## 发布前仍需完成
 
-源码退役不代表全部旧行为已经实机验证。检查清单见[迁移路线](NATIVE_MIGRATION.md)和[整体验收流程](MANUAL_TEST_PLAN.md)。
+源码退役不代表全部旧行为已经实机验证。检查清单见[迁移路线](NATIVE_MIGRATION.md#简体中文)和[整体验收流程](MANUAL_TEST_PLAN.md#简体中文)。
 
 1. 核心、桌面和原生工作进程的构建、测试、严格 Clippy、格式和架构检查。
 2. 源码、便携包及固定运行包检查，核对分发许可、对应源码与未检查的上游归档。

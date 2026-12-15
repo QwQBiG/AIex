@@ -1,6 +1,26 @@
-# 旧数据与功能迁移
+# Migrate settings, memories and media
 
-本页说明旧配置、记忆、媒体与模板如何映射到 Rust 实现。当前入口见[工具指南](../tools/README.md)，更新旧检出前先[备份数据](../SECURITY.md)。历史实现可以通过[旧文件索引](PYTHON_INVENTORY.tsv)回查。
+[简体中文](#简体中文) · [All guides](README.md)
+
+Start with [a complete backup](LEGACY_RETIREMENT.md). Stop writers and work on copies. Keep each conversion in a separate output file until you have verified the result.
+
+| Input | What to check |
+| --- | --- |
+| Older JSON settings | Run the [read-only configuration check](../config_examples/README.md) and review unmapped fields before writing new settings. |
+| Conversation backup | Inspect counts, profile IDs, source records and a representative sample. Keep the original archive. |
+| Explicit media snapshot | Supply the exported JSON array to `--multimodal-memory`. Metadata cannot reconstruct media that was never saved. |
+| Chroma collection | Use the [read-only snapshot bridge](CHROMA_BRIDGE.md), then import the snapshot offline. |
+| Image templates | Keep source images separate and inspect the [synthetic replay](TEMPLATE_GAME.md) before using a converted profile. |
+
+When changing embedding models, check the vector space and rebuild explicitly if needed. A file import alone does not establish that semantic recall works. Review the [memory editing precautions](MEMORY_WORKSPACE.md) before applying changes.
+
+## 简体中文
+
+[English](RUST_ONLY_MIGRATION.md) · [中文索引](README.zh-CN.md)
+
+## 旧数据与功能迁移
+
+本页说明旧配置、记忆、媒体与模板如何映射到 Rust 实现。当前入口见[工具指南](../tools/README.md#简体中文)，更新旧检出前先[备份数据](../SECURITY.zh-CN.md)。历史实现可以通过[旧文件索引](PYTHON_INVENTORY.tsv)回查。
 
 ## 配置与迁移步骤
 
@@ -129,11 +149,11 @@ cargo run -p ai-ex-service --locked -- --config '测试配置.toml' --maintain-m
 
 ### 7. Chroma v2 桥接
 
-当前源码提供显式只读分页导出与离线导入，入口及固定版本验证见 [Chroma 桥接说明](CHROMA_BRIDGE.md)。实体集合保留原始归档；导入只转换主记忆，不恢复实体图。桥接不直接解析 SQLite/HNSW，也不启动 Python。2026-10-20 已通过迁移器 44 项测试（含新增 12 项协议测试、46 次 CLI 调用）和严格 Clippy；原生临时库目标已编译，但固定官方二进制下载遇到 TLS EOF、curl 超时和发布 API 超时，尚未执行。真实历史库未验证。
+当前源码提供显式只读分页导出与离线导入，入口及固定版本验证见 [Chroma 桥接说明](CHROMA_BRIDGE.md#简体中文)。实体集合保留原始归档；导入只转换主记忆，不恢复实体图。桥接不直接解析 SQLite/HNSW，也不启动 Python。2026-10-20 已通过迁移器 44 项测试（含新增 12 项协议测试、46 次 CLI 调用）和严格 Clippy；原生临时库目标已编译，但固定官方二进制下载遇到 TLS EOF、curl 超时和发布 API 超时，尚未执行。真实历史库未验证。
 
 ### 8. Rust 模板匹配与受控游戏回放
 
-新增独立的 `--template-game MANIFEST.json`，完整清单与合成回放流程见 [模板游戏说明](TEMPLATE_GAME.md)。入口在服务配置读取前分流，无需 `--config`；从明确指定的 PNG/JPEG 文件读取帧，沿用旧游戏 profile 与其 `templates/` 目录。模板宽高各 20–200 像素，灰度归一化匹配有显式工作预算；图像局部命中经过捕获原点、缩放和物理桌面范围映射为归一化指针坐标。
+新增独立的 `--template-game MANIFEST.json`，完整清单与合成回放流程见 [模板游戏说明](TEMPLATE_GAME.md#简体中文)。入口在服务配置读取前分流，无需 `--config`；从明确指定的 PNG/JPEG 文件读取帧，沿用旧游戏 profile 与其 `templates/` 目录。模板宽高各 20–200 像素，灰度归一化匹配有显式工作预算；图像局部命中经过捕获原点、缩放和物理桌面范围映射为归一化指针坐标。
 
 每步通过同一个 AutomationCoordinator 执行捕获、移动、点击及各自 permit/审计；支持单次点击、重复点击和只悬停。单次点击仅在点击成功且完成审计持久化后完成；移动失败、急停或审计缺失均停止，不自动重试可能已经执行的动作。帧数、指针动作数和输入内存分别受限，报告保留部分 receipts 与明确失败阶段，不含 RGBA。报告始终输出 stdout，指定文件时拒绝覆盖，文件持久化失败仍保留已输出的执行证据。
 
@@ -151,7 +171,7 @@ cargo run -p ai-ex-service --locked -- --config '测试配置.toml' --maintain-m
 
 服务现通过现有控制通道持有独立的合成模板会话，桌面设置页提供开始、暂停/保持暂停、恢复、停止与状态确认。加载复用同一有界 manifest/profile/PNG/JPEG 实现；合成端口采用独立 permit 范围，不必开启真实自动化策略，仍受全局急停约束。状态摘要带服务身份、会话、变更 revision 和进度序列；暂停/停止独立于慢聊天请求，超时只核对、不自动重发。
 
-聊天占用在调度前同步登记，并由独立 admission/completion 任务持有至真正结束，覆盖排队和客户端取消。语音输出跟踪等待入队、合成与播放；语音输入从说话开始跨越 ASR 等待，转写后同步交接，空转写/失败/结束释放占用。加载期间的聊天保留原静默期限；手动暂停、停止及旧会话失效不能被后续完成覆盖。停止和关闭排空已开始的步骤，即使停止报错也等待已跟踪 owner。详细用户流程和边界见 [模板游戏说明](TEMPLATE_GAME.md)。
+聊天占用在调度前同步登记，并由独立 admission/completion 任务持有至真正结束，覆盖排队和客户端取消。语音输出跟踪等待入队、合成与播放；语音输入从说话开始跨越 ASR 等待，转写后同步交接，空转写/失败/结束释放占用。加载期间的聊天保留原静默期限；手动暂停、停止及旧会话失效不能被后续完成覆盖。停止和关闭排空已开始的步骤，即使停止报错也等待已跟踪 owner。详细用户流程和边界见 [模板游戏说明](TEMPLATE_GAME.md#简体中文)。
 
 当前动作仍全部为显式合成图片的 dry-run。新增可选战略观察 worker 与模板循环并行，只能建议同一目标的搜索区域，由宿主在完整步骤边界核验原票据并应用；聊天、手动控制、停止、替换、观察过期或 geometry 改变不能复活旧建议。原始匹配没有下采样；战略观察图片最长边为 640，返回仍用原图坐标。真实 Windows 捕获/键鼠、实际麦克风/扬声器、真实模型效果和任意战略 click/keypress/drag 动作仍未验收或未迁移；一次性视觉 CLI 继续独立。
 
@@ -167,8 +187,8 @@ cargo run -p ai-ex-service --locked -- --config '测试配置.toml' --maintain-m
 | 平台动作 | safety/automation/audit 保留 permit、急停、目标范围和审计；真实 Windows 捕获/键鼠 adapter 尚未迁移，默认保持关闭 |
 | 开发工具 | Cargo 负责构建、测试和基准。Rust `xtask` 提供开发启动、便携打包和 Windows 验收命令。 |
 
-迁移器使用 `ai-ex-memory` 处理已有记忆格式。导入、校验和回退的边界见[记忆工作台](MEMORY_WORKSPACE.md)。
+迁移器使用 `ai-ex-memory` 处理已有记忆格式。导入、校验和回退的边界见[记忆工作台](MEMORY_WORKSPACE.md#简体中文)。
 
 ## 验收范围
 
-[能力清单](LEGACY_CAPABILITY_MATRIX.tsv)按功能列出 Rust 入口、已验证的行为和待验收项目。使用[整体验收流程](MANUAL_TEST_PLAN.md)核对配置迁移、记忆恢复及真实设备，迁移时只操作独立副本。
+[能力清单](LEGACY_CAPABILITY_MATRIX.tsv)按功能列出 Rust 入口、已验证的行为和待验收项目。使用[整体验收流程](MANUAL_TEST_PLAN.md#简体中文)核对配置迁移、记忆恢复及真实设备，迁移时只操作独立副本。

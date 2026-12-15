@@ -1,4 +1,33 @@
-# Windows 便携版
+# Portable app for Windows
+
+[简体中文](#简体中文) · [All guides](README.md)
+
+Download the [Windows x64 ZIP and checksum](../README.md#try-the-windows-x64-preview). Verify the hash, extract everything into a writable folder and double-click **`AIex.exe`**. Keep the other executables and the portable marker beside it. The app includes the character art. Model packages are separate.
+
+### Choose a starting point
+
+| Welcome screen | What to expect |
+| --- | --- |
+| 先体验外形 | Preview either portrait offline. Switch between close-up and full length, or import an image. |
+| 准备本地伙伴 | Create local settings. Review licenses and sizes before downloading or importing a runtime and chat model. Allow time for the first model load. |
+| 连接模型并开始对话 | Select an existing endpoint. Check the address, set any required credential and save. A reachable endpoint can still reject a request. |
+
+Local setup manages its own Ollama instance. It uses `data/native-bootstrap.toml`, `data/native-v1.toml` and `native-memory.jsonl`. Existing connections use `data/ai-ex.local.toml`. Start with text, then add [speech](SPEECH_PRESENTATION.md) or [memory](MEMORY_WORKSPACE.md).
+
+### Update or diagnose
+
+1. Close both programs. Copy the entire `data/` folder to a private backup and keep the old application folder.
+2. Extract the update separately. With both copies closed, transfer the settings and memories you need. Keep your personal settings when reviewing template changes.
+3. Reopen the same profile and check a known note. To share a character, use export and keep your data folder private.
+4. For startup issues run `.\AIex.exe --check-install` from the extracted directory. This checks the marker, settings and adjacent service without opening a window. Review `data/logs/service.log` for private text before sharing a short error excerpt.
+
+For source builds, see [packaging and verification](../tools/README.md).
+
+## 简体中文
+
+[English](PORTABLE_WINDOWS.md) · [中文索引](README.zh-CN.md)
+
+## Windows 便携版
 
 完整解压 `AIex-Windows-x64-0.10.0-alpha.1.zip`，双击文件夹内的 **`AIex.exe`**。无需 Rust、Python 或 VTube Studio；请放在有写入权限的普通文件夹中。
 
@@ -17,19 +46,19 @@
 
 保存的一号人物场景会记录人物选择与构图；旧 v1 内置场景恢复初始伙伴。载入完整场景仍需预览并确认其中的角色与外形。
 
-连接设置提供“启用长期记忆”，保存后重启服务生效，关闭不会删除原记录。在“记忆”页展开“记下一件事”可保存笔记，也可查看、更正或确认遗忘单条记录；实体视图可核对来源，媒体视图可管理描述、类型和标签。修改成功后清空当前上下文与聊天显示，聊天输入草稿保留。详细边界见[记忆工作台](MEMORY_WORKSPACE.md)。
+连接设置提供“启用长期记忆”，保存后重启服务生效，关闭不会删除原记录。在“记忆”页展开“记下一件事”可保存笔记，也可查看、更正或确认遗忘单条记录；实体视图可核对来源，媒体视图可管理描述、类型和标签。修改成功后清空当前上下文与聊天显示，聊天输入草稿保留。详细边界见[记忆工作台](MEMORY_WORKSPACE.md#简体中文)。
 
-设置页的“合成模板回放”是可选功能，需要单独准备图片清单。它记录 dry-run 动作，支持聊天暂停、手动恢复和停止，不会控制真实游戏或发送键鼠。准备方式见[模板回放说明](TEMPLATE_GAME.md)。
+设置页的“合成模板回放”是可选功能，需要单独准备图片清单。它记录 dry-run 动作，支持聊天暂停、手动恢复和停止，不会控制真实游戏或发送键鼠。准备方式见[模板回放说明](TEMPLATE_GAME.md#简体中文)。
 
-“专用窗口操作”是独立的真实 Windows 入口，默认无许可。由你运行 `ai-ex-platform-helper.exe` 打开专用画布，按[原生操作说明](NATIVE_DESKTOP.md)授权精确程序路径，保存手动单步或视觉目标，再切回画布用快捷键执行。不要把合成回放配置当作真实许可。
+“专用窗口操作”是独立的真实 Windows 入口，默认无许可。由你运行 `ai-ex-platform-helper.exe` 打开专用画布，按[原生操作说明](NATIVE_DESKTOP.md#简体中文)授权精确程序路径，保存手动单步或视觉目标，再切回画布用快捷键执行。不要把合成回放配置当作真实许可。
 
 运行设置独立保存主动输出、冷却、免打扰、静音时段、快捷键和字幕开关。快捷键默认不注册，每次重启后需显式应用；悬浮字幕只跟随实际播放。导出诊断创建新文件，不导出原始对话日志。
 
-本地向导管理自己的 Ollama 实例及模型，首次下载和冷加载需等待。声音、识别和中文记忆检索按需准备；专属音色接受清晰 WAV 与对应文本，保存私人副本。模型缺失不影响外形及设置，下载需确认，试听需另点播放。完整操作见[本地向导验收](MANUAL_TEST_PLAN.md)。
+本地向导管理自己的 Ollama 实例及模型，首次下载和冷加载需等待。声音、识别和中文记忆检索按需准备；专属音色接受清晰 WAV 与对应文本，保存私人副本。模型缺失不影响外形及设置，下载需确认，试听需另点播放。完整操作见[本地向导验收](MANUAL_TEST_PLAN.md#简体中文)。
 
 原有外部连接入口需要云端服务的个人密钥，或正在运行且已安装模型的 Ollama / KoboldCpp。云端密钥不会保存到配置文件；未设置对应环境变量时，下次启动会再次进入设置。连通性检查只证明地址可达，实际鉴权和回答以服务结果为准。
 
-语音、麦克风、VTS、OBS、直播和自动化默认关闭。先按[界面体验清单](MANUAL_TEST_PLAN.md)测试外形、文字和角色；以后再准备声音与转写服务。
+语音、麦克风、VTS、OBS、直播和自动化默认关闭。先按[界面体验清单](MANUAL_TEST_PLAN.md#简体中文)测试外形、文字和角色；以后再准备声音与转写服务。
 
 ## 程序与数据
 
@@ -56,7 +85,7 @@ AIex-Windows-x64-0.10.0-alpha.1/
 
 0.10 继续使用已发布且固定摘要的 0.9 CPU Runtime 与对应源码，已有组件无需重新下载。`desktop-runtime-v1.json` 位于当前服务配置旁，字幕的窗口样式另存在桌面偏好中；原生审计写入配置审计文件旁的 `*.native.jsonl`。
 
-`ai-ex-migrate.exe` 用于显式旧数据导入，日常启动仍双击 `AIex.exe`。迁移前保留输入副本，使用新输出文件；参数和模式可通过 `ai-ex-migrate.exe --help` 查看，完整说明见[迁移工具](../tools/README.md)。
+`ai-ex-migrate.exe` 用于显式旧数据导入，日常启动仍双击 `AIex.exe`。迁移前保留输入副本，使用新输出文件；参数和模式可通过 `ai-ex-migrate.exe --help` 查看，完整说明见[迁移工具](../tools/README.md#简体中文)。
 
 配置和对话记忆位于 `data`，角色收藏、外形偏好和启动组合索引仍使用本机桌面设置。跨电脑请另外导出角色或场景包；移动后可能需要重新选择启动组合。此版本不保证整个桌面环境随文件夹迁移。
 
