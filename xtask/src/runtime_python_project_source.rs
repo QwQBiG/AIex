@@ -96,6 +96,10 @@ pub(crate) fn bounded_zip(data: Vec<u8>) -> Result<SourceZip, String> {
 }
 
 pub(crate) fn check_project_path(name: &str) -> Result<(), String> {
+    check_source_path(name, "project ZIP")
+}
+
+pub(crate) fn check_source_path(name: &str, source: &str) -> Result<(), String> {
     let lower = name.to_ascii_lowercase();
     let root = lower.split('/').next().unwrap_or_default();
     if matches!(
@@ -115,10 +119,12 @@ pub(crate) fn check_project_path(name: &str) -> Result<(), String> {
         )
     {
         // Do not read the entry or print private filenames from the memory store.
-        return Err("project contains local configuration or runtime data".into());
+        return Err(format!(
+            "{source} contains local configuration or memory data"
+        ));
     }
     if name.eq_ignore_ascii_case("assets/models/silero_vad.jit") {
-        return Err("project contains the retired speech model".into());
+        return Err(format!("{source} contains the retired speech model"));
     }
     Ok(())
 }
