@@ -187,3 +187,15 @@ jobs:
           $extracted = Join-Path $reports[0].DirectoryName "中文目录 with spaces\$($zip.BaseName)"
           & (Join-Path $out 'xtask.exe') zero-python --project . --distribution $extracted
           if ($LASTEXITCODE) { throw 'Source or extracted distribution check failed' }
+          "PORTABLE_ZIP=$($zip.FullName)" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Retain the verified archive and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-preview-${{ github.sha }}
+          path: |
+            ${{ env.PORTABLE_ZIP }}
+            ${{ env.PORTABLE_ZIP }}.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
