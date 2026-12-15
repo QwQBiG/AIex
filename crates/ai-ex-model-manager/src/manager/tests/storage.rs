@@ -129,6 +129,48 @@ async fn storage_failure_does_not_replace_existing_entry() {
 }
 
 #[tokio::test]
+async fn beta_reuses_alpha_weights_but_requires_its_own_runtime() {
+    const MODEL: &str = "bge-small-zh-v1.5";
+    let fixture = Fixture::new();
+    let open = |revision: &str| {
+        let mut value = catalog();
+        value.models[0].manifest.runtimes[0].revision = revision.into();
+        value.runtimes[0].manifest.revision = revision.into();
+        ModelManager::open(fixture.store(), value)
+    };
+    let alpha = open("0.9.0-alpha.1").await.unwrap();
+    for id in [MODEL, "native-cpu"] {
+        completed(&alpha, alpha.start_download(id).await.unwrap()).await;
+    }
+    assert!(alpha.acquire(MODEL).is_ok());
+    alpha.shutdown().await.unwrap();
+    drop(alpha);
+
+    let installed = fixture
+        .store()
+        .join("models/bge-small-zh-v1.5/fixed-model-1");
+    let original = fs::read(installed.join("manifest.json")).unwrap();
+    let beta = open("1.0.0-beta.1").await.unwrap();
+    assert!(snapshot(&beta, MODEL).installed);
+    assert!(beta.acquire(MODEL).is_err());
+    completed(&beta, beta.start_download("native-cpu").await.unwrap()).await;
+    assert!(beta.acquire(MODEL).is_ok());
+    beta.shutdown().await.unwrap();
+    drop(beta);
+    assert_eq!(fs::read(installed.join("manifest.json")).unwrap(), original);
+
+    let other = open("1.0.0-beta.2").await.unwrap();
+    assert_eq!(snapshot(&other, MODEL).state, PackageState::Error);
+    other.shutdown().await.unwrap();
+    drop(other);
+    fs::write(installed.join("data/weights.bin"), b"damaged").unwrap();
+    let beta = open("1.0.0-beta.1").await.unwrap();
+    assert_eq!(snapshot(&beta, MODEL).state, PackageState::Error);
+    assert!(beta.acquire(MODEL).is_err());
+    beta.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn restart_rejects_manifest_changes_and_repair_keeps_previous_data() {
     let fixture = Fixture::new();
     let source = fixture.model_source();

@@ -235,7 +235,22 @@ pub(super) fn verify_installed(
     if bytes.len() > 4 * 1024 * 1024 {
         return Err(io_error("installed manifest exceeds limit"));
     }
-    let actual: InstalledManifest = serde_json::from_slice(&bytes).map_err(io_error)?;
+    let mut actual: InstalledManifest = serde_json::from_slice(&bytes).map_err(io_error)?;
+    // The beta changes the CPU runtime requirement without changing the model
+    // files. Compare a temporary copy so older applications can still reopen
+    // their manifests. Runtime packages themselves must always match exactly.
+    if let (InstalledManifest::Model(cached), Package::Model(model)) = (&mut actual, package)
+        && let ([old], [required]) = (
+            cached.runtimes.as_mut_slice(),
+            model.manifest.runtimes.as_slice(),
+        )
+        && old.id == "native-cpu"
+        && required.id == old.id
+        && old.revision == "0.9.0-alpha.1"
+        && required.revision == "1.0.0-beta.1"
+    {
+        old.revision.clone_from(&required.revision);
+    }
     if serde_json::to_value(actual).map_err(io_error)?
         != serde_json::to_value(package.installed_manifest()).map_err(io_error)?
     {
