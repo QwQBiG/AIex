@@ -165,7 +165,7 @@ cargo run -p ai-ex-service --locked -- --config '测试配置.toml' --maintain-m
 | 持久数据 | memory 按角色隔离 JSONL；migrate 提供离线格式转换和显式只读 Chroma v2 导出，不自动确认事实 |
 | 桌面 | desktop 只消费控制协议和投影；业务状态不复制到 GUI，保持已有角色/外形/场景流程 |
 | 平台动作 | safety/automation/audit 保留 permit、急停、目标范围和审计；真实 Windows 捕获/键鼠 adapter 尚未迁移，默认保持关闭 |
-| 开发工具 | Cargo 管理编译/测试/基准，现有 Windows 启动/打包 PowerShell 保留；不新增 Python 工具。是否把全部 PowerShell 逻辑也移入 Rust xtask 属于后续工具整合 |
+| 开发工具 | Cargo 负责构建、测试和基准。Rust `xtask` 提供开发启动、便携打包和 Windows 验收命令。 |
 
 迁移器使用 `ai-ex-memory` 处理已有记忆格式。导入、校验和回退的边界见[记忆工作台](MEMORY_WORKSPACE.md)。
 

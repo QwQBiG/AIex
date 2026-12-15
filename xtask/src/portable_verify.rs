@@ -171,11 +171,8 @@ fn extract(reader: &mut File, layout: &ArchiveLayout, evidence: &Path) -> Result
         ) || (layout.requires_migrator && relative == "ai-ex-migrate.exe")
             || (layout.requires_license
                 && matches!(relative, "LICENSE.txt" | "THIRD-PARTY-LICENSES.txt"))
-            || (layout.requires_platform
-                && matches!(
-                    relative,
-                    "ai-ex-platform-helper.exe" | "AIex-Test-Window.cmd"
-                ));
+            || (layout.requires_platform && relative == "ai-ex-platform-helper.exe")
+            || (layout.legacy_shortcut && relative == "AIex-Test-Window.cmd");
         if !allowed || !extracted.insert(relative.to_owned()) {
             return Err("ZIP entries changed during verification".into());
         }

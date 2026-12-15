@@ -9,8 +9,6 @@ use ring::digest::{Context, SHA256};
 use serde_json::{Value, json};
 use zip::write::SimpleFileOptions;
 
-const TEST_WINDOW: &[u8] =
-    b"@echo off\r\nsetlocal\r\nstart \"\" \"%~dp0ai-ex-platform-helper.exe\" --test-window\r\n";
 const BINARIES: [(&str, &str, bool); 4] = [
     (
         "AIex.exe",
@@ -42,10 +40,7 @@ const ASSETS: [(&str, &str); 4] = [
     ("LICENSE", "LICENSE.txt"),
     ("docs/PORTABLE_THIRD_PARTY.txt", "THIRD-PARTY-LICENSES.txt"),
 ];
-const GENERATED: [(&str, &[u8]); 2] = [
-    ("AIex.portable", b"1\n"),
-    ("AIex-Test-Window.cmd", TEST_WINDOW),
-];
+const GENERATED: [(&str, &[u8]); 1] = [("AIex.portable", b"1\n")];
 
 fn inputs() -> impl Iterator<Item = (&'static str, &'static str)> {
     BINARIES

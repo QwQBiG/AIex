@@ -16,12 +16,18 @@ required-features = ["distribution"]
 name = "ai-ex-dev"
 path = "src/dev_main.rs"
 
+[[bin]]
+name = "windows-ci"
+path = "src/windows_ci/main.rs"
+required-features = ["ci"]
+
 [[test]]
 name = "development_entry"
 path = "tests/development_entry.rs"
 harness = false
 
 [features]
+ci = ["dep:ring"]
 default = ["distribution"]
 distribution = [
     "dep:ai-ex-control", "dep:ai-ex-domain",

@@ -41,23 +41,17 @@ jobs:
       - name: Check tracked source dependencies
         run: cargo run --locked -p xtask -- zero-python-source --project .
 
+      - name: Export the project ZIP
+        run: git archive --format=zip -o "${{ runner.temp }}/project-source.zip" HEAD -- . ':(exclude)config/native-catalog.json'
+
       - name: Verify the project ZIP without extracting it
-        shell: pwsh
-        run: |
-          $archive = Join-Path $env:RUNNER_TEMP 'project-source.zip'
-          git archive --format=zip --output="$archive" HEAD -- . ':(exclude)config/native-catalog.json'
-          if ($LASTEXITCODE -ne 0) { throw 'Source export failed' }
-          cargo run --locked -p xtask -- native-project-check "$archive" "$env:GITHUB_SHA"
+        run: cargo xtask native-project-check "${{ runner.temp }}/project-source.zip" "${{ github.sha }}"
 
       - name: Enforce crate dependency boundaries
         run: cargo xtask architecture
 
       - name: Confirm forbidden dependencies are rejected
-        shell: pwsh
-        run: |
-          cargo xtask architecture --probe-violation
-          if ($LASTEXITCODE -ne 1) { throw 'Architecture probe must exit 1' }
-          exit 0
+        run: cargo run --locked -p xtask --no-default-features --features ci --bin windows-ci -- boundaries
 
   development-tools:
     name: Rust development launcher
@@ -77,12 +71,7 @@ jobs:
         run: cargo dev --workspace core --task check --package ai-ex-domain --minimum-free-gib 1
 
       - name: Check the desktop plan without building the desktop
-        shell: pwsh
-        run: |
-          $plan = cargo dev-plan --workspace desktop --task verify --minimum-free-gib 1 | ConvertFrom-Json
-          if ($LASTEXITCODE -or $plan.workspace -ne 'desktop' -or $plan.commands.Count -ne 3) {
-            throw 'Unexpected desktop verification plan'
-          }
+        run: cargo run --locked --profile devtools -p xtask --no-default-features --features ci --bin windows-ci -- plan
 
       - name: Test the launcher without distribution dependencies
         run: cargo test --locked --profile devtools -p xtask --no-default-features --lib --test development_entry
@@ -127,12 +116,8 @@ jobs:
       - name: Select Rust toolchain
         run: rustup default 1.96.0
 
-      - uses: ./.github/actions/prepare-sherpa
-
-      - name: Allow worker tests to load the verified DLLs
-        shell: pwsh
-        run: |
-          $env:SHERPA_ONNX_LIB_DIR | Out-File -LiteralPath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Prepare verified Sherpa libraries for worker tests
+        run: cargo run --locked --profile devtools -p xtask --no-default-features --features ci --bin windows-ci -- sherpa
 
       - name: Test worker workspace without devices
         run: cargo test --manifest-path native-workers/Cargo.toml --workspace --locked

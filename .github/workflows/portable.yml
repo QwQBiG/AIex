@@ -6,7 +6,8 @@ on:
     branches: [main, 'migration/**', 'maintenance/**']
     paths:
       - '.github/workflows/portable.yml'
-      - '.github/actions/prepare-sherpa/action.yml'
+      - 'xtask/src/windows_ci/**'
+      - 'xtask/Cargo.toml'
       - '.cargo/config.toml'
       - 'xtask/src/dev_*.rs'
       - 'native-workers/**'
@@ -33,164 +34,34 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Inspect the isolated Windows image before mounting any tools
-        shell: pwsh
-        run: |
-          $engine = Get-Service -Name docker
-          if ($engine.Status -eq 'Stopped') { Start-Service -Name docker }
-          $engine.WaitForStatus('Running', [TimeSpan]::FromSeconds(60))
-          foreach ($attempt in 1..20) {
-            docker version --format '{{.Server.Version}}'
-            if (!$LASTEXITCODE) { break }
-            Start-Sleep -Seconds 2
-          }
-          if ($LASTEXITCODE) { throw 'Windows container engine unavailable' }
-          docker pull $env:BASE_IMAGE
-          if ($LASTEXITCODE) { throw 'Image pull failed' }
-          $probe = @'
-          $ErrorActionPreference = 'Stop'
-          foreach ($key in 'HKLM:\SOFTWARE\Python\PythonCore','HKLM:\SOFTWARE\WOW6432Node\Python\PythonCore','HKCU:\SOFTWARE\Python\PythonCore') {
-            if (Test-Path -LiteralPath $key) { throw 'Unexpected registration' }
-          }
-          # This exact Store shortcut ships in the pinned OS image.
-          $shortcut = 'C:\Program Files\WindowsApps\Microsoft.DesktopAppInstaller_1.21.10121.0_x64__8wekyb3d8bbwe\AppInstallerPythonRedirector.exe'
-          $paths = @(& where.exe /R C:\ *ython*.exe *ython*.dll)
-          if ($LASTEXITCODE -ne 0 -or $paths -notcontains $shortcut) { throw 'Incomplete OS inventory' }
-          foreach ($path in $paths) {
-            if ($path -ne $shortcut) { throw "Unexpected interpreter or runtime: $path" }
-          }
-          foreach ($mount in 'C:\rust','C:\vc','C:\compiler-crt','C:\sdk-bin','C:\sdk-lib','C:\sdk-include','C:\job','C:\sherpa') {
-            if (Test-Path -LiteralPath $mount) {
-              & where.exe /R $mount *ython*.exe *ython*.dll
-              if ($LASTEXITCODE -ne 1) { throw "Unexpected runtime or inspection error in $mount" }
-            }
-          }
-          [Environment]::OSVersion.VersionString
-          exit 0
-          '@
-          $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($probe))
-          docker run --rm --isolation process --network none $env:BASE_IMAGE powershell.exe -NoProfile -EncodedCommand $encoded
-          if ($LASTEXITCODE) { throw 'Base image check failed' }
-          "INVENTORY_PROBE=$encoded" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Install Rust toolchain
+        run: rustup toolchain install 1.96.0 --profile minimal
 
-      - uses: ./.github/actions/prepare-sherpa
+      - name: Select Rust toolchain
+        run: rustup default 1.96.0
+
+      - name: Build the self-contained inventory and acceptance runner
+        env:
+          RUSTFLAGS: "-C target-feature=+crt-static"
+        run: cargo build --locked --profile devtools -p xtask --bin windows-ci --no-default-features --features ci
+
+      - name: Inspect the isolated image before mounting build tools
+        run: ./target/devtools/windows-ci.exe inspect
+
+      - name: Prepare the pinned Sherpa runtime
+        run: ./target/devtools/windows-ci.exe sherpa
 
       - name: Prepare a source snapshot and locked dependencies
-        shell: pwsh
-        run: |
-          rustup toolchain install 1.96.0 --profile minimal
-          if ($LASTEXITCODE) { throw 'Rust installation failed' }
-          $root = Join-Path $env:RUNNER_TEMP 'portable-build'
-          $env:CARGO_HOME = Join-Path $root 'cargo'
-          $snapshot = Join-Path $env:RUNNER_TEMP 'portable-source.zip'
-          git archive --format=zip --output="$snapshot" HEAD
-          if ($LASTEXITCODE) { throw 'Source export failed' }
-          Expand-Archive -LiteralPath $snapshot -DestinationPath (Join-Path $root 'src')
-          foreach ($manifest in 'Cargo.toml','crates/ai-ex-desktop/Cargo.toml','native-workers/Cargo.toml') {
-            cargo +1.96.0 fetch --locked --target x86_64-pc-windows-msvc --manifest-path $manifest
-            if ($LASTEXITCODE) { throw "Dependency preparation failed for $manifest" }
-          }
+        run: ./target/devtools/windows-ci.exe snapshot
 
       - name: Build the release executables and package with no network
-        shell: pwsh
-        run: |
-          $root = Join-Path $env:RUNNER_TEMP 'portable-build'
-          $out = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'portable-output')
-          $rust = rustc +1.96.0 --print sysroot
-          if ($LASTEXITCODE) { throw 'Cannot locate Rust toolchain' }
-          $finder = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-          $vs = & $finder -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          if (!$vs) { throw 'Missing MSVC tools' }
-          $vcVersion = (Get-Content -LiteralPath (Join-Path $vs 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt') -Encoding UTF8 -Raw).Trim()
-          $vc = Join-Path $vs "VC\Tools\MSVC\$vcVersion"
-          $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10'
-          $sdk = (Get-ChildItem -LiteralPath (Join-Path $kits 'Lib') -Directory |
-            Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'um\x64\kernel32.lib') } |
-            Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1).Name
-          if (!$sdk) { throw 'Missing x64 SDK' }
-          "Rust 1.96.0, MSVC $vcVersion, Windows SDK $sdk"
-          $redist = Get-ChildItem -LiteralPath (Join-Path $vs 'VC\Redist\MSVC') -Directory |
-            Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } |
-            Sort-Object { [version]$_.Name } -Descending |
-            ForEach-Object { Get-ChildItem -LiteralPath (Join-Path $_.FullName 'x64') -Directory -Filter 'Microsoft.VC*.CRT' } |
-            Select-Object -First 1
-          if (!$redist) { throw 'Missing compiler runtime' }
-          $options = @(
-            'run','--rm','--isolation','process','--network','none',
-            '-v',"${root}:C:\job",'-v',"$($out.FullName):C:\out",
-            '-v',"${rust}:C:\rust:ro",'-v',"${vc}:C:\vc:ro",
-            '-v',"$($redist.FullName):C:\compiler-crt:ro",
-            '-v',"$($env:SHERPA_ONNX_LIB_DIR):C:\sherpa:ro",
-            '-v',"$kits\bin\$sdk\x64:C:\sdk-bin:ro",'-v',"$kits\Lib\${sdk}:C:\sdk-lib:ro",
-            '-v',"$kits\Include\${sdk}:C:\sdk-include:ro",
-            '-w','C:\job\src','-e','CARGO_HOME=C:\job\cargo','-e','CARGO_NET_OFFLINE=true',
-            '-e','CARGO_BUILD_JOBS=4','-e','CARGO_INCREMENTAL=0','-e','VSCMD_ARG_TGT_ARCH=x64',
-            '-e','RUSTFLAGS=-C target-feature=+crt-static',
-            '-e','CC=cl.exe','-e','CXX=cl.exe','-e','AR=lib.exe',
-            '-e','RC=C:\sdk-bin\rc.exe','-e','SHERPA_ONNX_LIB_DIR=C:\sherpa',
-            '-e',"PATH=C:\rust\bin;C:\vc\bin\Hostx64\x64;C:\sdk-bin;C:\compiler-crt;C:\Windows\System32;C:\Windows",
-            '-e',"LIB=C:\vc\lib\x64;C:\sdk-lib\um\x64;C:\sdk-lib\ucrt\x64",
-            '-e',"INCLUDE=C:\vc\include;C:\sdk-include\um;C:\sdk-include\shared;C:\sdk-include\ucrt",
-            $env:BASE_IMAGE
-          )
-          docker @options C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -EncodedCommand $env:INVENTORY_PROBE
-          if ($LASTEXITCODE) { throw 'Build environment check failed' }
-          docker @options C:\rust\bin\cargo.exe build --offline --locked -p xtask --bin xtask
-          if ($LASTEXITCODE) { throw 'Offline release tool build failed' }
-          Copy-Item -LiteralPath (Join-Path $root 'src\target\debug\xtask.exe') -Destination $out.FullName
-          docker @options C:\out\xtask.exe dev --project C:\job\src --workspace native --task build --release --jobs 4 --minimum-free-gib 2 --offline
-          if ($LASTEXITCODE) { throw 'Offline worker build failed' }
-          docker @options C:\out\xtask.exe portable-build --project C:\job\src --output C:\out --jobs 4 --minimum-free-gib 2 --offline
-          if ($LASTEXITCODE) { throw 'Offline package build failed' }
+        run: ./target/devtools/windows-ci.exe build
 
       - name: Start each isolated worker offline and verify configuration rejection
-        shell: pwsh
-        run: |
-          $release = Join-Path $env:RUNNER_TEMP 'portable-build\src\target\release'
-          $metadata = Get-Content -LiteralPath 'docs/native-distribution/runtime-files.json' -Encoding UTF8 -Raw | ConvertFrom-Json
-          $sherpa = @($metadata.runtimes | Where-Object { $_.id -eq 'sherpa-onnx' -and $_.version -eq '1.13.8' })
-          if ($sherpa.Count -ne 1 -or $sherpa[0].files.Count -ne 4) { throw 'Unexpected Sherpa library inventory' }
-          $PSNativeCommandUseErrorActionPreference = $false
-          foreach ($backend in 'sherpa','bge','qwen') {
-            $directory = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "verify-$backend")
-            $exe = "ai-ex-native-$backend-worker.exe"
-            Copy-Item -LiteralPath (Join-Path $release $exe) -Destination $directory.FullName
-            if ($backend -eq 'sherpa') {
-              foreach ($file in $sherpa[0].files) {
-                if ($file.path -notmatch '^[a-zA-Z0-9_-]+\.dll$') { throw 'Invalid library name' }
-                $path = Join-Path $env:SHERPA_ONNX_LIB_DIR $file.path
-                if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $file.sha256) { throw 'Library hash mismatch' }
-                Copy-Item -LiteralPath $path -Destination $directory.FullName
-              }
-            }
-            $result = docker run --rm --isolation process --network none -v "$($directory.FullName):C:\worker:ro" $env:BASE_IMAGE "C:\worker\$exe" --config relative.json 2>&1
-            if ($LASTEXITCODE -ne 1 -or "$result" -notmatch 'Configuration: worker config must be absolute') {
-              throw "$backend did not reject the relative config as expected: $result"
-            }
-            "Verified offline worker startup and configuration rejection: $backend"
-          }
-          exit 0
+        run: ./target/devtools/windows-ci.exe workers
 
       - name: Verify the ZIP in a fresh offline container without development mounts
-        shell: pwsh
-        run: |
-          $out = Join-Path $env:RUNNER_TEMP 'portable-output'
-          $files = @(Get-ChildItem -LiteralPath $out -File -Filter '*.zip')
-          if ($files.Count -ne 1) { throw 'Expected a single portable ZIP' }
-          $zip = $files[0]
-          $hash = (Get-FileHash -LiteralPath $zip.FullName -Algorithm SHA256).Hash
-          $expected = (Get-Content -LiteralPath "$($zip.FullName).sha256" -Encoding UTF8 -Raw).Trim()
-          if ($expected -ne "$hash  $($zip.Name)") { throw 'Checksum mismatch' }
-          docker run --rm --isolation process --network none -v "${out}:C:\out" $env:BASE_IMAGE C:\out\xtask.exe portable-verify --check-restart --archive "C:\out\$($zip.Name)" --evidence-directory C:\out
-          if ($LASTEXITCODE) { throw 'Portable startup or restart failed' }
-          $reports = @(Get-ChildItem -LiteralPath $out -Recurse -File -Filter verification.json)
-          if ($reports.Count -ne 1) { throw 'Expected one verification report' }
-          $report = Get-Content -LiteralPath $reports[0].FullName -Encoding UTF8 -Raw | ConvertFrom-Json
-          if (!$report.ready -or !$report.checksumVerified -or $report.sha256 -ne $hash -or !$report.serviceRestart.syntheticNoteRestored) { throw 'Incomplete portable verification' }
-          $extracted = Join-Path $reports[0].DirectoryName "中文目录 with spaces\$($zip.BaseName)"
-          & (Join-Path $out 'xtask.exe') zero-python --project . --distribution $extracted
-          if ($LASTEXITCODE) { throw 'Source or extracted distribution check failed' }
-          "PORTABLE_ZIP=$($zip.FullName)" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+        run: ./target/devtools/windows-ci.exe package
 
       - name: Retain the verified archive and checksum
         uses: actions/upload-artifact@v4
