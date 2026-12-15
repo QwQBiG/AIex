@@ -1,6 +1,27 @@
-# 原生文件验证与进程探针
+# Build and verify native workers
 
-开发入口是 Rust `xtask`。它用于 M0 的固定文件与 stdio 协议验证，不启动桌面、音频播放或麦克风；具体后端和分发门槛见[迁移路线](NATIVE_MIGRATION.md)及[验证证据](NATIVE_M0_EVIDENCE.md)。程序只按显式参数启动工作进程，验证者应使用本项目构建的程序和已核对的模型配置。
+[简体中文](#简体中文) · [All guides](README.md)
+
+The worker workspace has its own lockfile. For Windows x64, use the [pinned Sherpa archive and SHA256](../xtask/src/windows_ci/main.rs). Check its digest before extraction. Point `SHERPA_ONNX_LIB_DIR` to the extracted `lib` directory containing `sherpa-onnx-c-api.dll`. Add that directory to the test process’s `PATH`. Run `cargo dev --workspace native --task verify` from the repository root.
+
+### File checks and process checks
+
+```text
+cargo xtask native-verify 'D:/NativeValidation/model.json' 'D:/NativeValidation/model'
+cargo xtask native-probe 'D:/NativeValidation/probe.json'
+```
+
+Replace the paths with verified local inputs. The first command checks the manifest, sizes, hashes and paths without downloading or writing files. A ready file set does not prove successful inference.
+
+The second command runs a worker you explicitly select. Use the [probe example](#stdio-探针) with absolute paths, an existing job directory and unique request IDs. The UTF-8 JSON input allows up to 1 MiB, eight models and sixteen steps. Audio references stay relative to the job directory. Check startup, timing, result and process cleanup in the report. Keep private paths and text local. File-based audio checks do not exercise speakers or microphones.
+
+## 简体中文
+
+[English](NATIVE_WORKERS.md) · [中文索引](README.zh-CN.md)
+
+## 原生文件验证与进程探针
+
+开发入口是 Rust `xtask`。它用于 M0 的固定文件与 stdio 协议验证，不启动桌面、音频播放或麦克风；具体后端和分发门槛见[迁移路线](NATIVE_MIGRATION.md#简体中文)及[验证证据](NATIVE_M0_EVIDENCE.md#简体中文)。程序只按显式参数启动工作进程，验证者应使用本项目构建的程序和已核对的模型配置。
 
 ## 文件校验
 

@@ -1,6 +1,25 @@
-# 项目目录与维护入口
+# Where to make a change
 
-桌面、服务、模型适配器与迁移器的 Rust 源码位于 `crates/`。原生工作进程单独构建，工程命令集中在 `xtask/`。模块职责和数据流见[架构说明](ARCHITECTURE.md)，使用入口见[项目 README](../README.md)。
+[简体中文](#简体中文) · [All guides](README.md)
+
+| Task | Start here |
+| --- | --- |
+| Edit desktop screens, previews or artwork | [Desktop package](../crates/ai-ex-desktop) and [portrait assets](../crates/ai-ex-desktop/assets/oc-01/README.md) |
+| Trace a request | [Service](../crates/ai-ex-service) → [core](../crates/ai-ex-core) → the relevant adapter in [crates](../crates) |
+| Change shared types or provider events | [Domain](../crates/ai-ex-domain) and [protocol](../crates/ai-ex-protocol) |
+| Change storage or read older data | [Memory](../crates/ai-ex-memory) and [migration](../crates/ai-ex-migrate) |
+| Change a model process | [Worker workspace](../native-workers) and [verification](NATIVE_WORKERS.md) |
+| Change a launcher, package or CI check | [xtask](../xtask) and [command guide](../tools/README.md) |
+
+Use [examples](../config_examples/README.md) for synthetic tests. Keep local configuration, tokens, weights, recordings and build output outside version control. Use UTF-8 and the LF rules in [Git attributes](../.gitattributes).
+
+## 简体中文
+
+[English](PROJECT_LAYOUT.md) · [中文索引](README.zh-CN.md)
+
+## 项目目录与维护入口
+
+桌面、服务、模型适配器与迁移器的 Rust 源码位于 `crates/`。原生工作进程单独构建，工程命令集中在 `xtask/`。模块职责和数据流见[架构说明](ARCHITECTURE.md#简体中文)，使用入口见[项目 README](../README.zh-CN.md)。
 
 ## 主线目录
 
@@ -35,9 +54,9 @@ docs/                        当前指南、协议、架构、版本和迁移记
 
 主工作区包含 36 包（含 `xtask`），独立桌面 1 包，`native-workers` 独立工作区 4 包；三个清单实际元数据合计 41 包。检查、测试和格式化分别覆盖这三个入口。桌面仍通过控制客户端连接服务，不直接依赖模型或设备适配器。
 
-0.9 已将原生模型管理和推理接入服务与桌面，程序包与交付范围见[版本说明](releases/0.9.0-alpha.1.md)。实际构建、推理和未测范围见[原生验证证据](NATIVE_M0_EVIDENCE.md)，阶段安排见[迁移路线](NATIVE_MIGRATION.md)。
+0.9 已将原生模型管理和推理接入服务与桌面，程序包与交付范围见[版本说明](releases/0.9.0-alpha.1.md#简体中文)。实际构建、推理和未测范围见[原生验证证据](NATIVE_M0_EVIDENCE.md#简体中文)，阶段安排见[迁移路线](NATIVE_MIGRATION.md#简体中文)。
 
-按职责定位全部包的表格在[架构模块地图](ARCHITECTURE.md#2-模块地图)。构建与验证命令在[工具索引](../tools/README.md)和[整体验收流程](MANUAL_TEST_PLAN.md)，不用从历史报告拼接命令。
+按职责定位全部包的表格在[架构模块地图](ARCHITECTURE.md#2-模块地图)。构建与验证命令在[工具索引](../tools/README.md#简体中文)和[整体验收流程](MANUAL_TEST_PLAN.md#简体中文)，不用从历史报告拼接命令。
 
 ## 桌面内部
 
@@ -65,21 +84,21 @@ docs/                        当前指南、协议、架构、版本和迁移记
 | `native_ports` | 原生声音、转写和嵌入与现有会话端口的组合 |
 | `native_desktop` | 独立的 Windows 窗口绑定、帧核对、许可与单步动作 |
 
-`ai-ex-automation` 提供模板搜索、`ReflexSession` 和动作协调器。`StartTemplate` 使用 `DryRunAutomationPort` 合成回放。`StartNative` 通过 Windows 平台适配器执行受控单步操作，需单独在专用窗口验收。操作与预算合同见[模板回放](TEMPLATE_GAME.md)。
+`ai-ex-automation` 提供模板搜索、`ReflexSession` 和动作协调器。`StartTemplate` 使用 `DryRunAutomationPort` 合成回放。`StartNative` 通过 Windows 平台适配器执行受控单步操作，需单独在专用窗口验收。操作与预算合同见[模板回放](TEMPLATE_GAME.md#简体中文)。
 
-`ai-ex-memory` 内部按记录/写入、召回/评分、实体/媒体查询和显式管理维护组织；具体入口见[记忆存储与检索职责](ARCHITECTURE.md#记忆存储与检索职责)。旧数据格式转换和 Chroma 快照桥接归 `ai-ex-migrate`，不由桌面直接访问旧数据库。迁移范围及验证检查点见[Rust 迁移记录](RUST_ONLY_MIGRATION.md)。
+`ai-ex-memory` 内部按记录/写入、召回/评分、实体/媒体查询和显式管理维护组织；具体入口见[记忆存储与检索职责](ARCHITECTURE.md#记忆存储与检索职责)。旧数据格式转换和 Chroma 快照桥接归 `ai-ex-migrate`，不由桌面直接访问旧数据库。迁移范围及验证检查点见[Rust 迁移记录](RUST_ONLY_MIGRATION.md#简体中文)。
 
 ## 文档与历史内容
 
 | 位置 | 当前用途 |
 | --- | --- |
-| [docs/README.md](README.md) | 当前文档导航 |
+| [docs/README.md](README.zh-CN.md) | 当前文档导航 |
 | `docs/releases/` | 已发布版本的交付范围与验证记录；后续未发布改动不回写为旧版修复 |
 | `docs/protocol/` | 协议样例与跨模块契约资料 |
 | `crates/`、`native-workers/`、`xtask/` | Rust 实现和测试按包维护。旧版源码可在提交 `9ff6f1a` 下查阅 |
 | `config_examples/*.json` | 旧配置参考；同目录的 JSONL 回放文件仍供 Rust 工具使用 |
 
-旧功能和数据边界见[退役清单](LEGACY_RETIREMENT.md)。源码退役不会迁移本机数据。检查 Git 跟踪的源码与启动命令时运行 `cargo xtask zero-python-source --project .`，发布前另按[工具索引](../tools/README.md)检查实际便携包与运行包。
+旧功能和数据边界见[退役清单](LEGACY_RETIREMENT.md#简体中文)。源码退役不会迁移本机数据。检查 Git 跟踪的源码与启动命令时运行 `cargo xtask zero-python-source --project .`，发布前另按[工具索引](../tools/README.md#简体中文)检查实际便携包与运行包。
 
 ## 资源、私有数据与生成物
 
@@ -91,7 +110,7 @@ docs/                        当前指南、协议、架构、版本和迁移记
 | `config/ai-ex.local.toml`、`config/control.token`、根 `token.json` | 本机配置与令牌，按现有忽略规则处理，不随角色或场景分享 |
 | `native-v1.toml`、`native-bootstrap.toml` 及各自备份/令牌 | 本地准备的独立配置；便携模式位于 `data`，保留个人旧配置 |
 | `native/packages/`、`native/voices/`、`native/jobs/` | 已校验组件、私人参考声音及临时作业，路径由原生配置解析；不进入人物/场景分享 |
-| `config/native-catalog.json`、`docs/native-distribution/` | 当前固定组件目录，以及固定输入的来源、摘要与许可材料；生成顺序见[原生发行工具](../xtask/NATIVE_DISTRIBUTION.md) |
+| `config/native-catalog.json`、`docs/native-distribution/` | 当前固定组件目录，以及固定输入的来源、摘要与许可材料；生成顺序见[原生发行工具](../xtask/NATIVE_DISTRIBUTION.md#简体中文) |
 | `target/`、`crates/ai-ex-desktop/target/`、`native-workers/target/` | 三个构建入口的生成目录，也可保存验证证据，不提交构建缓存 |
 | `dist/` | Windows 便携包输出，打包工具仅装入明确列出的分发文件 |
 | `logs/`、历史缓存 | 本机生成物，可能包含私人内容，分享诊断前先核对 |

@@ -1,6 +1,24 @@
-# 记忆工作台
+# Review and edit memories
 
-本文说明当前记忆工作台，包括实体候选、主体与来源核对、媒体描述、标签，以及旧平铺记录的格式升级。桌面与服务需一起更新；升级时保留原配置和记忆备份。整体入口见[验收流程](MANUAL_TEST_PLAN.md)。
+[简体中文](#简体中文) · [All guides](README.md)
+
+**Before editing an older store**, stop all services and copy the complete original file. Adding a note, correcting a record or forgetting one can rewrite a shared file and affect older fields or reconstructed knowledge across profiles. A single character export cannot replace this backup. If the app reports an entity mismatch, keep the original and review the records before attempting maintenance.
+
+1. In **设置与诊断 → 连接设置**, enable **启用长期记忆**, save and restart the corresponding service. Turning memory off leaves existing records in place.
+2. Confirm the active character and open **记忆**. Wait for any current reply and playback to finish. Use **记下一件事** to add a short note. Restart and find it under the same profile.
+3. Search by keyword or category. Inspect the source behind an entity candidate. Media entries describe items and tags. Keep original media separately.
+4. Choose **更正** and enter the complete corrected fact, especially for a truncated record. **保存更正** replaces the selected record. Forgetting requires confirmation and affects only that record.
+5. Successful changes can clear the displayed chat and current context while preserving your input draft. Check other records and the persona separately if a detail remains.
+
+See [identity and recall](PERSONA_MEMORY.md) and [older data formats](RUST_ONLY_MIGRATION.md).
+
+## 简体中文
+
+[English](MEMORY_WORKSPACE.md) · [中文索引](README.zh-CN.md)
+
+## 记忆工作台
+
+本文说明当前记忆工作台，包括实体候选、主体与来源核对、媒体描述、标签，以及旧平铺记录的格式升级。桌面与服务需一起更新；升级时保留原配置和记忆备份。整体入口见[验收流程](MANUAL_TEST_PLAN.md#简体中文)。
 
 记忆页让你直接管理当前角色留下的记录。换外形仍使用同一个角色身份；切换不同档案 ID 后，列表、查找和修改都进入另一份角色范围。
 
@@ -124,7 +142,7 @@ cargo run -p ai-ex-migrate -- --upgrade-memory --input 'C:\exports\old-memory-co
 cargo run -p ai-ex-migrate -- --upgrade-memory --input 'C:\exports\old-memory-copy.jsonl' --output 'C:\exports\memory-v2.jsonl'
 ```
 
-预览只输出格式、记忆、候选及来源数量，不写文件。输出必须是新文件；原副本不变，身份与向量空间标识保持原值。该命令不猜测旧 Chroma 的 SQLite/HNSW 格式。Chroma 的“关闭旧程序 → 新工作副本 → 固定原生服务导出 → 离线导入”流程见 [Chroma 迁移说明](CHROMA_BRIDGE.md)。未知旧格式不会自动修复原库。
+预览只输出格式、记忆、候选及来源数量，不写文件。输出必须是新文件；原副本不变，身份与向量空间标识保持原值。该命令不猜测旧 Chroma 的 SQLite/HNSW 格式。Chroma 的“关闭旧程序 → 新工作副本 → 固定原生服务导出 → 离线导入”流程见 [Chroma 迁移说明](CHROMA_BRIDGE.md#简体中文)。未知旧格式不会自动修复原库。
 
 模型或预处理变化时，新的向量属于新的空间，旧向量不能混查。先备份并关闭写入服务，确认目标人物与模型已准备，再显式重建当前人物索引：
 

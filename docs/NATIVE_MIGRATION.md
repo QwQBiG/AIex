@@ -1,10 +1,24 @@
-# 原生模型与零 Python 迁移
+# Native runtime rollout
 
-本执行路线以 `0.8.0-alpha.1` / `122bd2b` 为基线。M0 和 0.9 已交付 Windows CPU 本地模型链路、准备向导及对应源码。0.10 加入原生窗口单步、来源记忆迁移和可控陪伴设置。1.0 beta 的整机和分发验收尚未完成。实际范围见[0.10 版本说明](releases/0.10.0-alpha.1.md)、[0.9 验证记录](releases/0.9.0-alpha.1.md)及[原生证据](NATIVE_M0_EVIDENCE.md)。当前产品行为见[架构说明](ARCHITECTURE.md)。
+[简体中文](#简体中文) · [All guides](README.md)
 
-桌面、服务、迁移器、模型工作进程、测试及开发工具使用 Rust。模型推理仍依赖原生运行库。通过 `cargo dev-plan` 预览目标任务，`cargo dev` 执行构建和测试，`cargo xtask` 负责检查及打包。详见[工具指南](../tools/README.md)。
+The Windows CPU path introduced local setup, model preparation and corresponding sources in [0.9](releases/0.9.0-alpha.1.md). [0.10](releases/0.10.0-alpha.1.md) adds dedicated window actions, source-aware memory migration and companion settings. Full-machine and distribution acceptance for 1.0 remains open.
 
-CI 执行 `cargo xtask zero-python-source --project .` 核对 Git 跟踪路径、依赖和启动命令，并用 `native-project-check` 检查实际导出的项目 ZIP。发布前用 `native-sources-check` 检查[完整对应源码](../xtask/NATIVE_DISTRIBUTION.md)，用 `zero-python` 和 `zero-python-runtime` 分别核对解压后的便携程序与独立运行包。第三方随附示例单独计数，未核查的归档会阻止通过。当前模型目录仍引用 0.9 运行包，内嵌的历史项目源码含 125 份 `.py`，不能当作 1.0 的发行材料。
+The desktop, service, migration tools, workers and development commands use Rust. Model inference still uses native runtimes. Check the [recorded evidence](NATIVE_M0_EVIDENCE.md) before relying on device support.
+
+Run `cargo xtask zero-python-source --project .` to inspect tracked files, dependencies and launch paths. Verify source archives and runtime payloads separately with the [distribution tools](../xtask/NATIVE_DISTRIBUTION.md).
+
+## 简体中文
+
+[English](NATIVE_MIGRATION.md) · [中文索引](README.zh-CN.md)
+
+## 原生模型与零 Python 迁移
+
+本执行路线以 `0.8.0-alpha.1` / `122bd2b` 为基线。M0 和 0.9 已交付 Windows CPU 本地模型链路、准备向导及对应源码。0.10 加入原生窗口单步、来源记忆迁移和可控陪伴设置。1.0 beta 的整机和分发验收尚未完成。实际范围见[0.10 版本说明](releases/0.10.0-alpha.1.md#简体中文)、[0.9 验证记录](releases/0.9.0-alpha.1.md#简体中文)及[原生证据](NATIVE_M0_EVIDENCE.md#简体中文)。当前产品行为见[架构说明](ARCHITECTURE.md#简体中文)。
+
+桌面、服务、迁移器、模型工作进程、测试及开发工具使用 Rust。模型推理仍依赖原生运行库。通过 `cargo dev-plan` 预览目标任务，`cargo dev` 执行构建和测试，`cargo xtask` 负责检查及打包。详见[工具指南](../tools/README.md#简体中文)。
+
+CI 执行 `cargo xtask zero-python-source --project .` 核对 Git 跟踪路径、依赖和启动命令，并用 `native-project-check` 检查实际导出的项目 ZIP。发布前用 `native-sources-check` 检查[完整对应源码](../xtask/NATIVE_DISTRIBUTION.md#简体中文)，用 `zero-python` 和 `zero-python-runtime` 分别核对解压后的便携程序与独立运行包。第三方随附示例单独计数，未核查的归档会阻止通过。当前模型目录仍引用 0.9 运行包，内嵌的历史项目源码含 125 份 `.py`，不能当作 1.0 的发行材料。
 
 [Windows 隔离验收](https://github.com/QwQBiG/AIex/actions/runs/48916797538)在开发提交 `bc5fa80` 上验证了便携程序。宿主机准备固定镜像、工具链和锁定依赖，容器检查常见解释器、运行库和注册信息。镜像自带的商店跳转程序只按完整路径识别。断网编译后，在另一个未挂载开发工具和缓存的断网容器中校验 ZIP 摘要和 10 个分发文件。中文与空格路径、不同工作目录、精简 PATH、无窗口安装检查、缺件拒绝、离线回放及受管服务两次正常退出均通过。第二个实例完整读回了第一个实例写入的一条合成笔记。
 
@@ -16,7 +30,7 @@ CI 执行 `cargo xtask zero-python-source --project .` 核对 Git 跟踪路径�
 
 开发分支的 `ai-ex-migrate --check-legacy-config --input <旧配置副本>` 只读检查旧配置中 Ollama 地址和模型、发声配置、VTS 端口、相关启用开关、日志级别、默认情绪、表情超时和情绪映射键；支持旧平铺格式与以 `ollama` 对象识别的嵌套格式，并沿用所检查字段的缺省值。地址格式使用 Rust URL 解析，与旧校验器的解析边界不完全相同。报告只包含固定字段名和问题类别，不输出配置值或输入路径。其他字段、热键值、外部服务连接与设备均未检查；此入口不替代旧校验工具的全部功能，也不修改配置。
 
-开发分支的记忆页面可检查新版 JSONL 及旧版 JSON / gzip 备份，并返回脱敏计数；新版会核对角色标记，旧版只核对记忆记录的哈希和数量，不证明角色归属。旧版备份还可经用户确认生成独立候选文件，不会自动恢复、合并或覆盖现有数据。空的新版备份缺少可验证的角色标记，角色标记和同名向量空间也不能单独证明来源或语义兼容；真实私人旧库副本尚未验收。具体操作见[记忆工作区](MEMORY_WORKSPACE.md)。
+开发分支的记忆页面可检查新版 JSONL 及旧版 JSON / gzip 备份，并返回脱敏计数；新版会核对角色标记，旧版只核对记忆记录的哈希和数量，不证明角色归属。旧版备份还可经用户确认生成独立候选文件，不会自动恢复、合并或覆盖现有数据。空的新版备份缺少可验证的角色标记，角色标记和同名向量空间也不能单独证明来源或语义兼容；真实私人旧库副本尚未验收。具体操作见[记忆工作区](MEMORY_WORKSPACE.md#简体中文)。
 
 开发分支的朗读软分段默认关闭。普通连接可在连接设置的“更多选项”保存启动配置，重启对应服务后生效；“本地模型与声音”及“设置与诊断”另提供只影响当前服务会话的开关，服务重启后恢复其启动配置。开启后中文逗号和顿号可能提前分段，停顿会改变；跨段的成对格式标记或引号可能影响朗读。会话设置结果未知时先读取服务状态，再由用户主动确认当前服务值；查询本身不能证明旧请求不会迟到，程序不会自动重发原设置。真实声音听感与设备尚未验收。
 
@@ -28,7 +42,7 @@ CI 执行 `cargo xtask zero-python-source --project .` 核对 Git 跟踪路径�
 - 网页身体、完整 3D 编辑器和模型训练不并入本次迁移；远端 API 的内部实现不属于本地零 Python 验收范围。
 - 旧数据、模型、凭据和参考音频独立保留。零 Python 不通过移除必迁移核心能力达成，也不要求卸载系统 Python。
 
-历史基线的 125 个 `.py` 与 `requirements.txt` 均可通过[逐文件清单](PYTHON_INVENTORY.tsv)的 `capability_ids` 查找[能力矩阵](LEGACY_CAPABILITY_MATRIX.tsv)中对应的 Rust 入口、已测范围和待验收项。源码退役与整机验收分开记录。回查旧实现见[退役记录](LEGACY_RETIREMENT.md)。
+历史基线的 125 个 `.py` 与 `requirements.txt` 均可通过[逐文件清单](PYTHON_INVENTORY.tsv)的 `capability_ids` 查找[能力矩阵](LEGACY_CAPABILITY_MATRIX.tsv)中对应的 Rust 入口、已测范围和待验收项。源码退役与整机验收分开记录。回查旧实现见[退役记录](LEGACY_RETIREMENT.md#简体中文)。
 
 矩阵的 `verified_scope` 引用 0.8 发布证据和编制时的源码核对；2026-10-29 的工程测试与原生探针结果另记于 M0 证据页，不回写为旧能力均已完成迁移。`partial` 表示仍有迁移/验收门槛；`design_retirement` 只表示有明确替代理由，不是文件删除授权。路径均相对于仓库根目录，分号表示多个入口，目录表示同一能力族。
 
@@ -45,11 +59,11 @@ CI 执行 `cargo xtask zero-python-source --project .` 核对 Git 跟踪路径�
 
 ### 0.10 交付与停止边界
 
-原生会话使用独立 `native_desktop` 控制入口和真实全局许可、持久审计；`StartTemplate` 始终保留合成合同。窗口与进程身份、物理几何、画面、预算和会话代次共同限制动作。快捷键同步固定操作意图，注册退休、聊天、暂停和停止撤销旧代次；未知或部分执行结果不重试。实际入口见[原生操作](NATIVE_DESKTOP.md)。
+原生会话使用独立 `native_desktop` 控制入口和真实全局许可、持久审计；`StartTemplate` 始终保留合成合同。窗口与进程身份、物理几何、画面、预算和会话代次共同限制动作。快捷键同步固定操作意图，注册退休、聊天、暂停和停止撤销旧代次；未知或部分执行结果不重试。实际入口见[原生操作](NATIVE_DESKTOP.md#简体中文)。
 
 导入实体、主体和来源贡献以版本化 JSONL 独立持久化，兼容读取旧平铺记录；升级先备份，旧版回退使用原备份。固定 Chroma CLI 实际打开合成工作副本的导出与重启验证已执行；私人旧库保持未测。悬浮字幕、显式快捷键、受控主动输出、免打扰、独立设置、VTS 发现和脱敏诊断进入本版。
 
-0.10 复用已发布的 0.9 原生推理组件，沿用原有模型和推理协议。0.10 标签保留了 125 个旧 `.py` 及历史工具。开发分支后续的源码退役记录见[退役清单](LEGACY_RETIREMENT.md)。实机项目按各版本的实际验收结果记录。
+0.10 复用已发布的 0.9 原生推理组件，沿用原有模型和推理协议。0.10 标签保留了 125 个旧 `.py` 及历史工具。开发分支后续的源码退役记录见[退役清单](LEGACY_RETIREMENT.md#简体中文)。实机项目按各版本的实际验收结果记录。
 
 ### 0.9 已发布接入基线
 
@@ -63,7 +77,7 @@ CI 执行 `cargo xtask zero-python-source --project .` 核对 Git 跟踪路径�
 
 原生工作进程的 247 个 registry 源码归档、470 份材料，以及便携程序闭包的 590 份许可/notices 已核验并随包交付。正式 Runtime 的 561 文件 SHA、内嵌 Sources、3 EXE/8 DLL 导入及 Sherpa UTF-8 manifest 均已核对；便携包的 8 文件、中文/空格路径、不同工作目录、精简 PATH、版本、服务回放和不完整包拒绝均通过。[SourceCommit 的三个 Windows CI job](https://github.com/QwQBiG/AIex/actions/runs/41408395003)全部成功，公开下载文件由发布流程在上传后独立校验。
 
-运行组件对应源码固定为 `d32feac5ef1c5b3eb7f47a3c547d4ba95c7aca74`。该提交的源码及固定分发材料保留构建时点的文案，最终状态和文件摘要以[0.9 版本说明](releases/0.9.0-alpha.1.md)为准；后续发布材料更新不改变运行组件或内嵌源码摘要。真实 GUI、扬声器、麦克风、听感/声纹、完整离线桌面重启、GPU 和未安装 Python 的干净环境保持 `not_run`，程序构建和控制/文件结果不能替代这些整机验收。
+运行组件对应源码固定为 `d32feac5ef1c5b3eb7f47a3c547d4ba95c7aca74`。该提交的源码及固定分发材料保留构建时点的文案，最终状态和文件摘要以[0.9 版本说明](releases/0.9.0-alpha.1.md#简体中文)为准；后续发布材料更新不改变运行组件或内嵌源码摘要。真实 GUI、扬声器、麦克风、听感/声纹、完整离线桌面重启、GPU 和未安装 Python 的干净环境保持 `not_run`，程序构建和控制/文件结果不能替代这些整机验收。
 
 125 个旧 `.py` 文件及历史依赖本版保留。官方新本地模型链路不启动 Python；仓库源码、旧工程工具和剩余能力的全面退役仍属于 0.10 / 1.0 门槛。本次大版本发布后停止推进，等待用户测试，不自动跨入下一里程碑。
 
@@ -97,7 +111,7 @@ CPU 是基础路径，GPU 为另行验证的可选包。每个发布输入固定
 
 旧实体存储主要是实体与来源记忆的关联，不是完整人物关系图。新版在同一 JSONL 中独立持久化导入候选和来源边，兼容读取 0.8 平铺记录，防止启动重建覆盖旧候选。本人、第三方与未知主体分别处理，更正/遗忘只撤销对应来源贡献；Chroma 通过原生服务打开工作副本后导出，原文件与原始快照保留。格式升级先备份，旧版回退使用原备份。
 
-主动说话、冷却/免打扰、弹幕、语音/表情协调、配置受控生效、VTS 发现与诊断导出按能力整合。固定随机犯错/分心不继承，不把所有自然行为一并退役。现有覆盖和待办见[能力矩阵](LEGACY_CAPABILITY_MATRIX.tsv)，历史验证继续保留在[Rust 迁移记录](RUST_ONLY_MIGRATION.md)。
+主动说话、冷却/免打扰、弹幕、语音/表情协调、配置受控生效、VTS 发现与诊断导出按能力整合。固定随机犯错/分心不继承，不把所有自然行为一并退役。现有覆盖和待办见[能力矩阵](LEGACY_CAPABILITY_MATRIX.tsv)，历史验证继续保留在[Rust 迁移记录](RUST_ONLY_MIGRATION.md#简体中文)。
 
 开发分支已提供 VTS 输入参数查询：连接并启用 VTS 后，可在运行设置中查看全部参数，或按名称筛选口型、声音参数，并分页查看当前值、范围、默认值和来源。筛选仅匹配名称中的 mouth、lip 或 voice，其他命名可在全部参数中查找。每次翻页都会重新查询；真实 VTS 连接尚待验收。
 
@@ -122,8 +136,8 @@ M0 最小用例包括正常加载/推理、缺失运行库、损坏模型、大�
 
 最终门禁覆盖核心与桌面两套测试、严格 Clippy、fmt、架构边界，以及跟踪源码/依赖/启动命令/分发内容的零 Python 检查。Rust `xtask` 接管打包、检查与必要诊断，历史文档中的文字不按关键词误报。干净 Windows 环境需分别验证构建和便携运行，模型准备后断网完成主要流程；中文/空格路径、不同工作目录和精简 PATH 单独覆盖。
 
-退役范围以[逐文件清单](PYTHON_INVENTORY.tsv)为准。混合目录中的配置、回放资料和私人数据独立保留。回退方式见[退役记录](LEGACY_RETIREMENT.md)，当前与历史文件归属见[项目目录](PROJECT_LAYOUT.md)。
+退役范围以[逐文件清单](PYTHON_INVENTORY.tsv)为准。混合目录中的配置、回放资料和私人数据独立保留。回退方式见[退役记录](LEGACY_RETIREMENT.md#简体中文)，当前与历史文件归属见[项目目录](PROJECT_LAYOUT.md#简体中文)。
 
 ## 本地验证
 
-使用[开发工具](../tools/README.md)运行检查，按[整体验收流程](MANUAL_TEST_PLAN.md)记录物理设备和外部连接的结果。
+使用[开发工具](../tools/README.md#简体中文)运行检查，按[整体验收流程](MANUAL_TEST_PLAN.md#简体中文)记录物理设备和外部连接的结果。

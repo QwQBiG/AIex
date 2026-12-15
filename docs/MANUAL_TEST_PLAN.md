@@ -1,4 +1,25 @@
-# 整体验收流程
+# Manual acceptance checklist
+
+[简体中文](#简体中文) · [All guides](README.md)
+
+Use a separate writable copy of the [Windows preview](PORTABLE_WINDOWS.md) with synthetic data. Record the version and whether you used a release or a source build. Mark unavailable devices as untested.
+
+| Check | Action | Expected result |
+| --- | --- | --- |
+| Offline preview | Open **先体验外形** without a model. Change framing and switch portraits. | Artwork appears without an account or microphone. |
+| Local chat | Prepare the runtime and model. Send with Ctrl+Enter, then restart offline and repeat. | A response arrives on both runs. Enter alone inserts a line break. |
+| Character and scene | Preview a different appearance, save a scene and load it again. | The selected framing returns. Check the active character before confirming. |
+| Memory | Enable memory, restart the service, save a synthetic note and restart again. | The same profile can find, correct and forget the note. |
+| Optional voice | Prepare and preview a voice, save it to the character, play a reply and interrupt it. | Playback stops and captions follow actual audio. Test microphone input separately. |
+| Optional actions | Run [file replay](TEMPLATE_GAME.md) before any [canvas test](NATIVE_DESKTOP.md). | Replay records actions without sending input. Verify stop controls separately on the canvas. |
+
+For a failure, capture the smallest reproduction, expected result and a sanitized error excerpt. Keep tokens, personal recordings, databases and full logs private. The Chinese checklist below includes detailed scenarios and device-specific follow-up.
+
+## 简体中文
+
+[English](MANUAL_TEST_PLAN.md) · [中文索引](README.zh-CN.md)
+
+## 整体验收流程
 
 适用范围：**0.10.0-alpha.1 Windows 便携版**。完整解压后，先完成下面的无设备体验，再按需要测试声音、麦克风与专用窗口。桌面、服务和平台助手需一起更新；没有执行的项目记为“未测”，不用先跑命令行检查。
 
@@ -31,7 +52,7 @@ VTS 用户可在已有有效连接中发现当前模型的热键，核对名称�
 
 ## 0.10：由你打开专用画布
 
-完整步骤和许可配置见[Windows 原生操作](NATIVE_DESKTOP.md)。先双击随包的 `ai-ex-platform-helper.exe`，仅选择该画布，保持声音和主动输出关闭。这里会由你主动测试真实输入，开发期间没有代替你执行。
+完整步骤和许可配置见[Windows 原生操作](NATIVE_DESKTOP.md#简体中文)。先双击随包的 `ai-ex-platform-helper.exe`，仅选择该画布，保持声音和主动输出关闭。这里会由你主动测试真实输入，开发期间没有代替你执行。
 
 | 步骤 | 操作 | 预期结果 |
 | --- | --- | --- |
@@ -46,11 +67,11 @@ VTS 用户可在已有有效连接中发现当前模型的热键，核对名称�
 
 开发分支可先用只读预览核对视觉建议：保存视觉目标，在测试画布按 F9 恢复，再回设置页点击“准备只读视觉预览”，于约 3 秒内切回画布。预览只返回建议，不发送键鼠；截取画面会交给配置的视觉模型，可能发送到远程服务。倒计时可取消，关窗、离开设置或急停会撤销尚未发送的请求。建议只反映截取时画面，不能直接确认执行。真实窗口和视觉模型尚未验收。
 
-开发分支另可在同一专用画布测试“准备可确认的视觉建议”：准备后切回画布，返回工作室完整核对目标进程、路径和建议动作，再明确选择丢弃或准备执行。执行前再次切回画布；画面变化、权限或目标不符应被拒绝。结果未知时保留编号并查询，不要重复执行。具体步骤和动态画面的限制见[Windows 原生操作](NATIVE_DESKTOP.md)；真实窗口与键鼠尚未验收。
+开发分支另可在同一专用画布测试“准备可确认的视觉建议”：准备后切回画布，返回工作室完整核对目标进程、路径和建议动作，再明确选择丢弃或准备执行。执行前再次切回画布；画面变化、权限或目标不符应被拒绝。结果未知时保留编号并查询，不要重复执行。具体步骤和动态画面的限制见[Windows 原生操作](NATIVE_DESKTOP.md#简体中文)；真实窗口与键鼠尚未验收。
 
 ## 0.10：旧记忆只在副本上验收
 
-先关闭旧程序，保留旧配置、数据库快照和参考音频。按[Chroma 桥接](CHROMA_BRIDGE.md)使用固定原生程序打开**新建的工作副本**，输出新快照，再导入新的 JSONL；源目录保持不变。普通 0.8 JSONL 可先用 `--upgrade-memory --preview` 查看，升级输出必须是新文件；服务首次改写旧格式前会保留原字节备份。
+先关闭旧程序，保留旧配置、数据库快照和参考音频。按[Chroma 桥接](CHROMA_BRIDGE.md#简体中文)使用固定原生程序打开**新建的工作副本**，输出新快照，再导入新的 JSONL；源目录保持不变。普通 0.8 JSONL 可先用 `--upgrade-memory --preview` 查看，升级输出必须是新文件；服务首次改写旧格式前会保留原字节备份。
 
 在验收角色中核对：本人/第三方/未知主体、同名候选、多个来源、缺失关联、冲突值。更正或遗忘一个来源后，其他有效来源仍保留；重启后导入候选和来源状态不被重新提取覆盖。不同角色不能互相看到记录。模型空间改变时显式重建，旧向量不能混查；回退旧版本时使用原始备份。
 
@@ -149,7 +170,7 @@ VTS 用户可在已有有效连接中发现当前模型的热键，核对名称�
 
 ## 已有连接后的约五分钟体验
 
-这组用于回归记忆工作台，前提是连接成功，并在连接设置中勾选“启用长期记忆”、保存后重启服务。使用自己的测试角色，先不打开麦克风或语音；详细说明见[记忆工作台](MEMORY_WORKSPACE.md)。
+这组用于回归记忆工作台，前提是连接成功，并在连接设置中勾选“启用长期记忆”、保存后重启服务。使用自己的测试角色，先不打开麦克风或语音；详细说明见[记忆工作台](MEMORY_WORKSPACE.md#简体中文)。
 
 | 顺序 | 操作 | 应该看到什么 |
 | --- | --- | --- |
@@ -382,7 +403,7 @@ language = "zh"
 
 - VTS：按实际应用配置接口和表情热键，验证连接、动作及断线后的文字对话。恢复应用后再发起对话，观察诊断。原生外形仍可独立使用。
 - OBS：配置 WebSocket 凭据环境变量和实际字幕输入源，验证字幕、断线与重连。当前生成动作不等于播放同步，不把词级口型作为通过条件。
-- 直播：[Bilibili 连接说明](BILIBILI_CONNECTOR.md)。先使用建议模式验证事件，再由你决定是否测试自动回应。
+- 直播：[Bilibili 连接说明](BILIBILI_CONNECTOR.md#简体中文)。先使用建议模式验证事件，再由你决定是否测试自动回应。
 - 连续使用：保留一个固定角色和场景运行多轮，记录响应时间、资源占用趋势、重复回复、身份连续性和退出结果。偶发模型表现问题与可复现程序故障分别记录。
 
 ## 8. 自动检查与结果记录

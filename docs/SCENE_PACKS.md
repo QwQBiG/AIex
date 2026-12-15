@@ -1,6 +1,21 @@
-# 场景组合
+# Save and restore a scene
 
-场景包把一份已应用的[角色设定](CHARACTER_PACKS.md)、外形和显示偏好放在一起。可以分别更换人格与外形，再保存喜欢的组合；场景 ID 只标识组合，记忆继续由角色的 `profile_id` 隔离。
+[简体中文](#简体中文) · [All guides](README.md)
+
+A scene combines the applied character, appearance and display preferences. The scene ID identifies the combination. The character’s `profile_id` still determines memory.
+
+1. Under **场景组合（保存 / 载入）**, choose a folder or `scene.toml` and select **载入并预览**. Try the [quiet](../config/scenes/quiet/scene.toml) or [host](../config/scenes/host/scene.toml) example.
+2. Review both the persona and appearance. Apply any pending character draft before saving.
+3. Enter a scene ID, a name and a new directory under an existing parent. Choose **保存当前组合**. Existing directories are protected from overwrite.
+4. Reload the saved scene. Export rereads the original image files and copies declared assets with credits and usage terms. If a source changed, check the exported artwork again.
+
+## 简体中文
+
+[English](SCENE_PACKS.md) · [中文索引](README.zh-CN.md)
+
+## 场景组合
+
+场景包把一份已应用的[角色设定](CHARACTER_PACKS.md#简体中文)、外形和显示偏好放在一起。可以分别更换人格与外形，再保存喜欢的组合；场景 ID 只标识组合，记忆继续由角色的 `profile_id` 隔离。
 
 ## 载入与保存
 
@@ -89,7 +104,7 @@ scale = 0.8
 
 这一版组合角色设定、内置/图片外形、人物选择、OC 构图、配色、图片大小和动态偏好。素材册的浏览选择不进入场景。角色设定是快照，修改原角色包不会自动更新已有场景。服务凭据、模型配置、声音、输入源、自动行为和私人记忆不随场景导出；提示词本身仍属于用户编辑的内容。
 
-场景应用不改写服务启动配置；没有设置启动组合时，角色仍由原配置决定，外形偏好沿用桌面现有保存机制。已设置的启动组合按上面的恢复规则运行。[角色收藏](CHARACTER_LIBRARY.md)已支持设定列表；声音/行为包、网页与 VRM 载体继续按[演进计划](DIGITAL_HUMAN_ROADMAP.md)实施。
+场景应用不改写服务启动配置；没有设置启动组合时，角色仍由原配置决定，外形偏好沿用桌面现有保存机制。已设置的启动组合按上面的恢复规则运行。[角色收藏](CHARACTER_LIBRARY.md#简体中文)已支持设定列表；声音/行为包、网页与 VRM 载体继续按[演进计划](DIGITAL_HUMAN_ROADMAP.md#简体中文)实施。
 
 连接超时可能发生在服务已接受切换之后，此时客户端无法确认远端结果，会保留原外形并显示未确认提示；恢复连接后检查当前角色，再重新应用场景。这一版没有跨进程的持久事务恢复。
 

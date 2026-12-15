@@ -1,4 +1,20 @@
-# Windows 原生单步操作
+# One step on a Windows test canvas
+
+[简体中文](#简体中文) · [All guides](README.md)
+
+[Synthetic replay](TEMPLATE_GAME.md) uses files. This mode can send **real input**. Use only the dedicated test canvas you control. Keep the microphone, sound and proactive replies off. **Ctrl+Alt+F7** is the global emergency stop once shortcuts are registered. Restart the service before reauthorizing.
+
+1. Launch `ai-ex-platform-helper.exe`. In **设置与诊断 → 专用窗口操作**, select **扫描可选窗口** and choose the canvas. Check the full executable path, process, position and DPI.
+2. Close the app. In the active service configuration, edit the existing `[safety]` section. Local setup uses `data/native-bootstrap.toml`, other connections use `data/ai-ex.local.toml`. The [configuration example](#第一次验收) shows the fields. Replace its placeholder with the exact scanned helper path. Never use a wildcard.
+3. Reopen both programs, rescan and bind the canvas again. Set small capture and action budgets. **准备所选窗口** prepares the binding. Save a single wait or no-op first. For pointer actions, use physical desktop coordinates inside the bound client area.
+4. Apply shortcuts in runtime settings and confirm **已注册**. Stop if registration fails. Focus the canvas. Press **Ctrl+Alt+F9** to resume, then **Ctrl+Alt+F11** for one step. Release the keys and check the result.
+5. Pause with **Ctrl+Alt+F8** or end the session with **停止本次操作**. Rebind after a process restart. Disable permission when testing is over.
+
+## 简体中文
+
+[English](NATIVE_DESKTOP.md) · [中文索引](README.zh-CN.md)
+
+## Windows 原生单步操作
 
 原生操作和“合成模板回放”是两个入口。`StartTemplate` 始终使用文件图片与 dry-run；`StartNative` 绑定真实窗口，并使用服务的全局许可与持久审计。原生适配器只用于 Windows，界面不持有窗口句柄或键鼠执行权限。
 
@@ -57,4 +73,4 @@ audit_path = "data/logs/automation-audit.jsonl"
 - 仅释放适配器自己成功按下的输入，不替用户抬起按键。捕获工作进程受本应用自己的 Job 管理，超时只结束自有进程，没有桌面全屏捕获后备路径。
 - 原生审计位于配置审计文件旁的 `*.native.jsonl`，输入文本只记录长度。参考音频、记忆、配置和运行日志不进入默认诊断导出；窗口列表与目标也不进入诊断报告。
 
-自动测试使用假系统调用与无窗口的捕获进程夹具。真实窗口、混合 DPI、真实键鼠、音频设备和私人旧库副本由用户按[整体验收流程](MANUAL_TEST_PLAN.md)执行，不能用自动测试替代。
+自动测试使用假系统调用与无窗口的捕获进程夹具。真实窗口、混合 DPI、真实键鼠、音频设备和私人旧库副本由用户按[整体验收流程](MANUAL_TEST_PLAN.md#简体中文)执行，不能用自动测试替代。

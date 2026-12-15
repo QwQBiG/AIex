@@ -1,5 +1,7 @@
 # Chroma v2 bridge
 
+[简体中文](#简体中文) · [All guides](README.md)
+
 `ai-ex-migrate` exports Chroma collections through the read-only v2 API into a portable JSON snapshot, then imports supported main memories, independent entity candidates, and declared source associations into a new Rust JSONL store. It does not parse a raw SQLite file or reconstruct Chroma's HNSW files directly.
 
 ## Copy first, then export
@@ -89,3 +91,15 @@ The executable is supplied explicitly, so a default test run keeps this acceptan
 The migrate package passed 48 default tests, including 13 Chroma protocol cases and the new format-upgrade CLI. They cover 257-record paging (offsets 0/128/256), exact read-only requests, archive/import/reopen, explicit entity subjects and source states, unchanged raw metadata, malformed input, and refusal to overwrite. Strict Clippy passed for the memory, migrate, and VTS packages with all targets and features under the shared Windows build environment.
 
 The ignored native acceptance target was also explicitly executed with the pinned official executable and matching SHA-256: **1 passed, 0 failed**. The complete synthetic SQLite/HNSW copy/export/import/reopen flow passed, and the stopped original's bytes were unchanged. This establishes the tested synthetic fixture behavior, not compatibility with every historic Chroma format. Real private legacy-database acceptance is **`not_run`**; the user must test a closed copy of their own data separately before adopting the imported output.
+
+## 简体中文
+
+[English](CHROMA_BRIDGE.md) · [中文索引](README.zh-CN.md)
+
+1. 退出旧程序并停止写入。完整备份包含 `chroma.sqlite3`、日志和向量索引的目录。保留原件，在副本上导出。
+2. 按下方示例核对固定版本的本地程序与校验值。用 `--chroma-copy-export` 在独立目录中启动副本，或通过 `--chroma-export` 连接已准备的本机只读导出端点。显式指定集合与新的输出路径。
+3. 用 `--chroma-snapshot` 离线导入新 JSONL 文件，核对主记忆、实体候选和来源关联后再切换。工具不直接解析原始数据库或重建向量索引。快照和报告可能包含私人记录，请留在本机。
+
+上方按顺序列出[导出命令](#copy-first-then-export)、[离线导入](#offline-import)和[支持范围](#supported-bounds)。
+
+已记录的原生验收使用合成数据，覆盖工作副本、导出、导入与重新打开，原始文件未变化。实际历史数据库仍需在关闭写入后用副本核对，确认无误再切换。

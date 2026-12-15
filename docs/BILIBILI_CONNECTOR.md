@@ -1,4 +1,16 @@
-# Bilibili 连接器（Phase 4）
+# Bilibili live events
+
+[简体中文](#简体中文) · [All guides](README.md)
+
+Run the [offline simulator](SIMULATED_LIVE.md) first. For a real connection, enable **接收 Bilibili 直播事件** during setup, enter the room ID and supply the name of the environment variable holding the cookie. Set its value in the environment that starts the service. Keep the value out of configuration files, screenshots and logs.
+
+The connector handles WebSocket setup, packet boundaries, message mapping and reconnection. It emits normalized events for the core. Receiving events is disabled by default. Check the room, environment and connection state before investigating event filters.
+
+## 简体中文
+
+[English](BILIBILI_CONNECTOR.md) · [中文索引](README.zh-CN.md)
+
+## Bilibili 连接器（Phase 4）
 
 `ai-ex-bilibili` 只负责 WebSocket 连接、握手、数据包边界解析、平台消息映射和断线重连；输出统一的 `LiveEventEnvelope`，不把 Bilibili 字段带进核心状态机。
 

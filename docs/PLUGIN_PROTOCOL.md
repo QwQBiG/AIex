@@ -1,4 +1,18 @@
-# 插件协议（Phase 6）
+# Local plugins and stage actions
+
+[简体中文](#简体中文) · [All guides](README.md)
+
+A local plugin exchanges JSON-RPC 2.0 over standard input and output. Use one line per request or response. Describe the version, capabilities, health and configuration schema in `PluginManifest`. Validate the example manifest below before integrating a new capability.
+
+To test stage actions without a running OBS instance, start with `ObsDryRunStage`. It records subtitle, scene and hotkey actions as versioned JSONL. Emergency stop clears pending actions and retains a stop record.
+
+The live adapter uses the OBS v5 WebSocket handshake. Supply any password through the configured environment variable. A fake WebSocket test covers request handling and unhealthy responses. Verify a real device setup separately.
+
+## 简体中文
+
+[English](PLUGIN_PROTOCOL.md) · [中文索引](README.zh-CN.md)
+
+## 插件协议（Phase 6）
 
 `ai-ex-plugin` 固定本地插件的最小边界：JSON-RPC 2.0 over stdio，一行一个请求或响应。插件通过 `PluginManifest` 声明版本、能力、健康状态和配置 schema；插件崩溃只影响自身进程。
 

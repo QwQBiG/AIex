@@ -1,4 +1,20 @@
-# AIex 本地控制协议
+# Local control protocol
+
+[简体中文](#简体中文) · [All guides](README.md)
+
+The service owns runtime state. Desktop and diagnostic clients exchange UTF-8 JSON Lines over loopback TCP. Each request and response occupies one line. Read the token from its separate local file and include it with every request. The token must be at least 32 bytes. Keep it out of settings and logs.
+
+- Only IPv4 and IPv6 loopback binds are accepted. The default message limit is 65,536 bytes. An oversized message receives a failure response and the connection closes.
+- The Rust client allows five seconds total for connect, write and complete response. A `connectivity` error can mean the service already received the request. Check current state before repeating a change.
+- Polls, ordinary commands and interruptions use separate scheduling. `emergency_stop` revokes issued automation permissions and tries to interrupt the active conversation. An unavailable service cannot confirm execution.
+
+See the [default configuration](#传输与安全), [request examples](#请求) and [memory operations](#记忆管理). For provider stream types, see [protocol v1](protocol/README.md).
+
+## 简体中文
+
+[English](CONTROL_PROTOCOL.md) · [中文索引](README.zh-CN.md)
+
+## AIex 本地控制协议
 
 ## 目的
 
@@ -64,7 +80,7 @@ max_message_bytes = 65536
 
 `set_persona` 不改写启动配置，重启仍使用配置中的初始档案。记忆记录保留档案 ID，重启后选择同一档案即可召回。切换失败保留人格和记忆范围；如果失败发生在停止旧音频之后，音频不会自动恢复。版本字段目前只做合法性校验，尚未实现基于旧版本的并发编辑冲突检测。
 
-桌面的[启动组合](SCENE_PACKS.md)通过同一协议在服务连通、人格读取完成后恢复角色；服务本身仍先加载初始档案。新启动服务可自动恢复已选组合，已有服务先由用户确认。资源已准备且对应切换应答成功后，桌面才提交外形；拒绝或结果不明时不会反复自动重试。
+桌面的[启动组合](SCENE_PACKS.md#简体中文)通过同一协议在服务连通、人格读取完成后恢复角色；服务本身仍先加载初始档案。新启动服务可自动恢复已选组合，已有服务先由用户确认。资源已准备且对应切换应答成功后，桌面才提交外形；拒绝或结果不明时不会反复自动重试。
 
 `stage` 返回最近的舞台动作摘要，包含遥测 schema、单调序号、动作类型和受限 detail；它只读，不会触发 OBS 或桌面副作用。
 
@@ -72,7 +88,7 @@ max_message_bytes = 65536
 
 0.10 的真实 Windows 操作使用独立 `native_desktop` 命令，下面的 `automation/start_template` 合同保持合成。两种快照分别声明 `execution_mode: "native_windows"` 与 `"synthetic"`，不能从界面显示名称推断执行权限。
 
-`automation` 命令使用同一个请求信封、令牌和响应 UUID，控制服务持有的合成模板会话。以下契约适用于 0.8.0-alpha.1；旧 0.7.1 程序不包含该入口，使用时需一起升级桌面与服务。它只读取明确指定的回放图片并记录 dry-run 动作，不提供真实屏幕或键鼠执行选项。清单准备和执行边界见[模板回放说明](TEMPLATE_GAME.md)。
+`automation` 命令使用同一个请求信封、令牌和响应 UUID，控制服务持有的合成模板会话。以下契约适用于 0.8.0-alpha.1；旧 0.7.1 程序不包含该入口，使用时需一起升级桌面与服务。它只读取明确指定的回放图片并记录 dry-run 动作，不提供真实屏幕或键鼠执行选项。清单准备和执行边界见[模板回放说明](TEMPLATE_GAME.md#简体中文)。
 
 以下每行都是独立命令，发送时放入请求信封；示例中的实例、会话和版本需替换为实际状态：
 

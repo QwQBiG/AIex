@@ -1,20 +1,21 @@
-# 版本记录
+# Changelog
 
-## 开发中
+[简体中文](CHANGELOG.zh-CN.md) · [Documentation](docs/README.md)
 
-- 源码开发入口改为 `cargo dev`、`cargo dev-plan` 和 `cargo desktop`，旧脚本参数的替代命令见[开发指南](tools/README.md)。便携版仍可双击启动。
+## Unreleased
 
-- 本地准备向导可以拖入模型包、目录或参考录音，核对路径后再导入。
-- 源码开发与测试使用 Rust 工具链。旧检出更新前请先[备份本机配置和记忆](SECURITY.md)。
+- Use `cargo dev`, `cargo dev-plan` and `cargo desktop` for source builds. See the [command guide](tools/README.md). In new portable builds, open `ai-ex-platform-helper.exe` directly to launch the test canvas.
+- Drop a model package, directory or reference recording into local setup and review its path before importing.
+- Development and tests use the Rust toolchain. [Back up settings and memories](SECURITY.md) before updating older checkouts.
 
 ## [0.10.0-alpha.1](docs/releases/0.10.0-alpha.1.md)
 
-新增专用窗口单步操作、记忆来源迁移和陪伴设置。
+Dedicated window actions, memory source migration and companion settings.
 
 ## [0.9.0-alpha.1](docs/releases/0.9.0-alpha.1.md)
 
-提供 Windows CPU 本地模型准备、语音和记忆检索。
+Local model setup, speech and memory retrieval on Windows CPUs.
 
 ## [0.8.0-alpha.1](docs/releases/0.8.0-alpha.1.md)
 
-加入记忆工作台与合成模板回放。
+Memory workspace and synthetic template replay.

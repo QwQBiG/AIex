@@ -1,8 +1,22 @@
-# Rust 模板匹配与受控游戏回放
+# Synthetic template replay
+
+[简体中文](#简体中文) · [All guides](README.md)
+
+Use a file replay to check image matching and planned actions without sending mouse or keyboard input. Pair the [sample profile](../assets/games/cookie-clicker/profile.json) with its templates. In a separate directory, prepare PNG or JPEG frames and the manifest shown below.
+
+Run the service with `--template-game MANIFEST.json` or open **合成模板回放** in desktop settings. Check which template matched and inspect the recorded dry-run actions. Try pausing for chat, resuming manually and stopping. The default 50 ms interval constrains input timestamps. It does not guarantee real-time playback.
+
+Keep the original files when testing imports. [Real window actions](NATIVE_DESKTOP.md) require separate permission, a dedicated canvas and explicit binding.
+
+## 简体中文
+
+[English](TEMPLATE_GAME.md) · [中文索引](README.zh-CN.md)
+
+## Rust 模板匹配与受控游戏回放
 
 当前源码提供独立的 `--template-game MANIFEST.json`：读取指定的 PNG/JPEG 帧，匹配游戏 profile 中选定的模板，通过现有 `AutomationCoordinator` 完成捕获、移动和点击的 **dry-run**，输出可核对的 JSON 报告。它在加载服务配置前分流，无需 `--config`，不会初始化模型、记忆、控制令牌、音频或窗口连接。
 
-本入口验证离线图像与动作合同。实际帧来自清单指定的图片文件，动作由 `DryRunAutomationPort` 记录；真实 Windows 屏幕捕获、键鼠 adapter 和桌面操作入口仍待迁移。50 ms 是输入时间戳的默认最小间隔，没有实时等待或 20 Hz 的实际运行保证。
+本入口验证离线图像与动作合同。实际帧来自清单指定的图片文件，动作由 `DryRunAutomationPort` 记录。真实 Windows 输入使用独立的[专用窗口操作](NATIVE_DESKTOP.md#简体中文)。50 ms 是输入时间戳的默认最小间隔，没有实时等待或 20 Hz 的实际运行保证。
 
 ## 准备一个独立回放目录
 
@@ -118,7 +132,7 @@ replay/
 | `mode` | `click_once`；可选 `click_repeat`、`hover` |
 | `desktop` | 物理桌面矩形；`left/top` 为有符号坐标，`width/height` 必须为正 |
 | `threshold` | `0.7`；有限数，范围 `[0,1]` |
-| `max_work` | 单次搜索累计默认 `250000000`；必须为正，合计精扫像素对数与上界查询费用；每个开始的 16 块查询收取 48 单位。无法继续核验时报告 `search_incomplete`，不采用暂定命中；详见[有界增量精确搜索](#有界增量精确搜索) |
+| `max_work` | 单次搜索累计默认 `250000000`；必须为正，合计精扫像素对数与上界查询费用；每个开始的 16 块查询收取 48 单位。无法继续核验时报告 `search_incomplete`，不采用暂定命中；详见[预算与失败报告](#预算与失败报告) |
 | `interval_ms` | `50`；CLI 接受 `1..=60000` |
 | `max_frames` | 预筛选后可用帧数；显式值范围 `1..=256` |
 | `max_actions` | 预筛选后帧数的两倍；显式值范围 `1..=4096`，只计移动和点击 |
@@ -246,4 +260,4 @@ cargo dev --task test --package ai-ex-automation
 cargo test --locked -p ai-ex-service --all-features --test automation_control
 ```
 
-合成回放不向真实窗口发送输入。真实窗口的捕获、前台切换与停止行为见[专用窗口验收](NATIVE_DESKTOP.md)。
+合成回放不向真实窗口发送输入。真实窗口的捕获、前台切换与停止行为见[专用窗口验收](NATIVE_DESKTOP.md#简体中文)。

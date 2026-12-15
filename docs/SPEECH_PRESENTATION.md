@@ -1,4 +1,18 @@
-# 声音与数字人表达
+# Voice, subtitles and expression
+
+[简体中文](#简体中文) · [All guides](README.md)
+
+Start with a successful text reply. Enable playback, prepare a Chinese voice, preview a short phrase and save the voice to the current character. For a personal voice, use a clear WAV and its matching transcript. Keep the recording private. Microphone input requires a separate recognition model and device permission.
+
+Generated text and audio playback have separate timelines. Subtitles and mouth cues follow actual playback. A cancelled or malformed audio segment should never start animating the mouth. If a reply appears silently, check the output device and voice preview before troubleshooting recognition.
+
+Try interrupting a reply during playback. A completed answer may still be saved if its memory write has begun. Test again with playback disabled to isolate text behavior. See [manual acceptance](MANUAL_TEST_PLAN.md).
+
+## 简体中文
+
+[English](SPEECH_PRESENTATION.md) · [中文索引](README.zh-CN.md)
+
+## 声音与数字人表达
 
 本文描述 0.8.0-alpha.1 的语句播放时间线与插画表现。
 
@@ -35,7 +49,7 @@ Rust 原生播放器先解码 WAV 并计算约 40 毫秒窗口的 PCM 能量包�
 
 从 0.3.0-alpha.1 起，打断覆盖模型初始化、记忆检索和语音入队等待。先取消语音，再清理可选外形；慢外形会产生诊断降级事件，不再阻断文字对话。适配器取消与外形调用使用 250 毫秒等待上限，这不等同于真实设备延迟保证。
 
-完整回答开始写入记忆后，停止请求会取消语音并等待写入完成。此时已经完成的回答仍会保存。重复控制请求可以合并，等待对话超过运行时容量时返回明确错误。详见[版本说明与限制](releases/0.3.0-alpha.1.md)。
+完整回答开始写入记忆后，停止请求会取消语音并等待写入完成。此时已经完成的回答仍会保存。重复控制请求可以合并，等待对话超过运行时容量时返回明确错误。详见[版本说明与限制](releases/0.3.0-alpha.1.md#简体中文)。
 
 配置好 `[tts]` 和参考音频后，服务需要启用原生播放：
 
@@ -49,6 +63,6 @@ cargo run -p ai-ex-service --features native-playback -- --config config/ai-ex.l
 cargo test -p ai-ex-audio --all-features native_silent_playback_reports_progress_completion_and_interruption -- --ignored --nocapture
 ```
 
-表现层确定性检查包括状态切换、不同刷新率、静音与停止条件、长时间运行，插画检查包括资源解码、状态选择和离屏绘制。当前版本的通过范围见[版本说明](releases/0.8.0-alpha.1.md)；这些检查不证明真实窗口观感或扬声器延迟，仍需按[验收流程](MANUAL_TEST_PLAN.md)体验。
+表现层确定性检查包括状态切换、不同刷新率、静音与停止条件、长时间运行，插画检查包括资源解码、状态选择和离屏绘制。当前版本的通过范围见[版本说明](releases/0.8.0-alpha.1.md#简体中文)；这些检查不证明真实窗口观感或扬声器延迟，仍需按[验收流程](MANUAL_TEST_PLAN.md#简体中文)体验。
 
 当前是振幅驱动，不是音素/口形识别；设备缓冲与控制轮询仍会引入延迟。原生外形与桌面字幕已有语句级同步，默认插画消费同一播放状态。VTS 仍使用原有舞台口型命令，OBS 字幕仍按生成时的舞台动作调度；两者接入播放时间线和词级字幕继续留待后续。桌面和服务应一起更新，旧客户端不识别新增的进度与取消事件。

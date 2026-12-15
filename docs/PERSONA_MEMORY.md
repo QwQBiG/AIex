@@ -1,6 +1,22 @@
-# 人格与记忆
+# Character identity and recall
 
-本文说明 0.8.0-alpha.1 的角色身份、分类记忆、确认笔记、实体候选与结构化媒体行为。界面使用见[记忆工作台](MEMORY_WORKSPACE.md)；旧数据的显式迁移方式与剩余边界见[Rust 迁移记录](RUST_ONLY_MIGRATION.md)。
+[简体中文](#简体中文) · [All guides](README.md)
+
+The stable `profile_id` identifies a character’s memory. Changing art, framing or scene does not create a new identity. Choose a new ID for an independent character. A live switch does not rewrite the service startup configuration.
+
+- A saved note uses `user_note`. A correction uses `user_correction` and replaces the selected input and old reply. Automatic records remain unconfirmed.
+- Normal context retrieval considers `conversation`, `persona` and `viewer`, subject to `memory_recall_limit`. Inspect raw `live_event` records separately.
+- Check the source of an extracted candidate before treating it as a fact. A media description is distinct from the original attachment. Check the embedding space before rebuilding a semantic index.
+
+See [memory controls and backup precautions](MEMORY_WORKSPACE.md) before changing an existing store.
+
+## 简体中文
+
+[English](PERSONA_MEMORY.md) · [中文索引](README.zh-CN.md)
+
+## 人格与记忆
+
+本文说明 0.8.0-alpha.1 的角色身份、分类记忆、确认笔记、实体候选与结构化媒体行为。界面使用见[记忆工作台](MEMORY_WORKSPACE.md#简体中文)；旧数据的显式迁移方式与剩余边界见[Rust 迁移记录](RUST_ONLY_MIGRATION.md#简体中文)。
 
 人格位于 `[persona]`，与 `[model]` 分离。更换 DeepSeek、KoboldCpp 或 Ollama 不会改变角色名、语气、禁忌和直播模式；服务会把人格配置编译成会话系统提示词。
 
@@ -21,7 +37,7 @@ live_mode = "controlled"
 
 `profile_id` 是记忆归属的稳定标识，按原字符串精确匹配。编辑名称、语气或版本时保留该 ID，短期对话和长期记忆继续使用；切换不同 ID 时，运行时先停止旧角色排队的声音，再切换记忆范围并清空短期上下文。切回原 ID 后可以召回它的持久记忆，但不会重新注入切换前的整段短期对话。
 
-桌面“角色与外形”页的“角色设定与收藏”可编辑档案 ID 并应用，也支持[角色包](CHARACTER_PACKS.md)的导入草稿与导出。运行中的切换不改写服务初始配置；可以在 `[persona]` 中设置默认角色，或将桌面当前角色与外形设为[启动组合](SCENE_PACKS.md)，在重新打开时按同一档案 ID 恢复。[角色收藏](CHARACTER_LIBRARY.md)支持选择已有身份或复制出独立身份；移出收藏不会删除对应的记忆。
+桌面“角色与外形”页的“角色设定与收藏”可编辑档案 ID 并应用，也支持[角色包](CHARACTER_PACKS.md#简体中文)的导入草稿与导出。运行中的切换不改写服务初始配置；可以在 `[persona]` 中设置默认角色，或将桌面当前角色与外形设为[启动组合](SCENE_PACKS.md#简体中文)，在重新打开时按同一档案 ID 恢复。[角色收藏](CHARACTER_LIBRARY.md#简体中文)支持选择已有身份或复制出独立身份；移出收藏不会删除对应的记忆。
 
 每条新记忆写入 `profile_id`。召回、计数、分类导出和分类删除都限制在当前角色内；同一服务中共享存储的直播写入方也跟随当前角色，切换会等待已开始的读写完成。禁用记忆时仍可切换角色，但不会持久保存经历。外形选择不改变这个 ID。
 
@@ -29,7 +45,7 @@ live_mode = "controlled"
 
 隔离是同一存储文件内的逻辑分区，不是加密或独立文件权限。当前还没有按交互对象细分或跨角色显式共享。单条管理成功后会清空当前短期上下文与聊天显示，但不清除其他记录、角色设定或外部模型中可能存在的相同信息。
 
-自动验证使用本地模拟模型和真实服务进程，检查角色往返切换时实际模型请求中的历史/召回隔离，以及相同角色重启后的持久记录。真实模型的长期人格表现和扬声器上的切换延迟仍由[整体验收流程](MANUAL_TEST_PLAN.md)验证；重启后完整聊天显示和全部短期历史恢复尚未实现。
+自动验证使用本地模拟模型和真实服务进程，检查角色往返切换时实际模型请求中的历史/召回隔离，以及相同角色重启后的持久记录。真实模型的长期人格表现和扬声器上的切换延迟仍由[整体验收流程](MANUAL_TEST_PLAN.md#简体中文)验证；重启后完整聊天显示和全部短期历史恢复尚未实现。
 
 ## 查看、更正和单条遗忘
 
@@ -55,7 +71,7 @@ live_mode = "controlled"
 
 媒体类型与特征必须一致：文本不带音画特征，声音只带音频对象，画面只带视觉对象。声画类型兼容旧模块的任意特征缺省组合，可同时提供、只提供一种或都不提供；空对象也表示明确提供了该种特征。媒体对象最多 8192 字节，最多 16 个标签，每个标签最多 64 个字符；重要程度使用 0–1000。普通旧文本记录没有媒体对象时视为 `text`、重要程度 0。
 
-媒体查询支持正文子串、精确类型、标签 OR 和最低重要程度筛选，再按重要程度和更新时间排序。它不对特征中的图像或音频做推理，也不加载附件路径。桌面编辑只覆盖主动修改的描述字段，保留其余嵌套数据；主动更换媒体类型会移除不适用的特征。控制客户端应使用 `correct_media` 并传回完整媒体对象，见[控制协议](CONTROL_PROTOCOL.md)。
+媒体查询支持正文子串、精确类型、标签 OR 和最低重要程度筛选，再按重要程度和更新时间排序。它不对特征中的图像或音频做推理，也不加载附件路径。桌面编辑只覆盖主动修改的描述字段，保留其余嵌套数据；主动更换媒体类型会移除不适用的特征。控制客户端应使用 `correct_media` 并传回完整媒体对象，见[控制协议](CONTROL_PROTOCOL.md#简体中文)。
 
 旧多模态模块原本只维护内存对象，没有既有磁盘备份格式。Rust `--multimodal-memory` 接收显式提供的 dataclass JSON 数组，将原始快照保存在 `legacy_metadata`；它不是 Chroma 数据库读取器，也不能从旧 gzip 主记忆备份恢复原本未写入其中的媒体特征。格式与独立输出步骤见[迁移工具](../tools/README.md#显式多模态快照导入)。
 
