@@ -24,7 +24,7 @@ Start with the [Windows quick start](../README.md#try-the-windows-x64-preview). 
 ## Build and extend
 
 - [Contributing](../CONTRIBUTING.md) · [Cargo commands](../tools/README.md) · [Project layout](PROJECT_LAYOUT.md)
-- [Architecture](ARCHITECTURE.md) · [Roadmap](DIGITAL_HUMAN_ROADMAP.md)
+- [Architecture](ARCHITECTURE.md) · [Rust benchmarks](PERFORMANCE.md) · [Roadmap](DIGITAL_HUMAN_ROADMAP.md)
 - [Local control](CONTROL_PROTOCOL.md) · [Provider events](protocol/README.md) · [Plugins](PLUGIN_PROTOCOL.md)
 - [Offline live events](SIMULATED_LIVE.md) · [Bilibili connector](BILIBILI_CONNECTOR.md)
 - [Worker probes](NATIVE_WORKERS.md) · [Distribution inputs](native-distribution/README.md) · [Release tooling](../xtask/NATIVE_DISTRIBUTION.md)
