@@ -42,7 +42,7 @@ fn calibrate(run: &mut dyn FnMut()) -> u64 {
 fn compare(name: &str, cases: &mut [(&str, &mut dyn FnMut())]) {
     let count = cases.len();
     let batches: Vec<_> = cases.iter_mut().map(|(_, run)| calibrate(*run)).collect();
-    let mut samples = vec![[0.0; ROUNDS]; count];
+    let mut samples: Vec<_> = (0..count).map(|_| Vec::with_capacity(ROUNDS)).collect();
     for round in 0..ROUNDS {
         // Rotate the starting case and alternate forward and reverse cycles.
         for offset in 0..count {
@@ -53,11 +53,11 @@ fn compare(name: &str, cases: &mut [(&str, &mut dyn FnMut())]) {
             };
             let i = (round + step) % count;
             let elapsed = time_batch(cases[i].1, batches[i]);
-            samples[i][round] = elapsed.as_secs_f64() * 1e9 / batches[i] as f64;
+            samples[i].push(elapsed.as_secs_f64() * 1e9 / batches[i] as f64);
         }
     }
     for (i, (case, _)) in cases.iter().enumerate() {
-        let mut sorted = samples[i];
+        let mut sorted = samples[i].clone();
         sorted.sort_unstable_by(f64::total_cmp);
         let median = (sorted[ROUNDS / 2 - 1] + sorted[ROUNDS / 2]) / 2.0;
         let result = json!({
