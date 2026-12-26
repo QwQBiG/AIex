@@ -224,32 +224,38 @@ fn file_sources_must_cover_every_declared_path_exactly_once() {
 async fn imported_model_waits_for_runtime_and_leases_protect_both() {
     let fixture = Fixture::new();
     let source = fixture.model_source();
-    let manager = ModelManager::open(fixture.store(), catalog())
-        .await
-        .unwrap();
-    completed(
-        &manager,
-        manager
-            .start_import("bge-small-zh-v1.5", &source)
-            .await
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(
-        snapshot(&manager, "bge-small-zh-v1.5").state,
-        PackageState::NotPrepared
-    );
-    assert!(snapshot(&manager, "bge-small-zh-v1.5").installed);
-    assert!(manager.acquire("bge-small-zh-v1.5").is_err());
+    let catalog = catalog();
+    let model = &catalog.models[0].manifest;
+    let id = model.id.clone();
+    let bytes: u64 = model.artifacts.iter().map(|file| file.bytes).sum();
+    let manager = ModelManager::open(fixture.store(), catalog).await.unwrap();
+    let check_state = |expected| {
+        let package = snapshot(&manager, &id);
+        assert_eq!(package.bytes, bytes);
+        assert_eq!(package.state, expected);
+        assert_eq!(manager.package_state(&id).unwrap(), expected);
+    };
+    assert!(manager.package_state("unknown").is_err());
+    let operation = manager.start_import(&id, &source).await.unwrap();
+    // The current-thread runtime has not yielded to the import task yet.
+    assert!(manager.has_active_operations().unwrap());
+    assert_eq!(manager.operation(operation).unwrap().total_bytes, bytes);
+    check_state(PackageState::Downloading);
+    completed(&manager, operation).await;
+    assert!(!manager.has_active_operations().unwrap());
+    check_state(PackageState::NotPrepared);
+    assert!(snapshot(&manager, &id).installed);
+    assert!(manager.acquire(&id).is_err());
     completed(
         &manager,
         manager.start_download("native-cpu").await.unwrap(),
     )
     .await;
-    let lease = manager.acquire("bge-small-zh-v1.5").unwrap();
+    let lease = manager.acquire(&id).unwrap();
+    check_state(PackageState::InUse);
     assert_eq!(snapshot(&manager, "native-cpu").state, PackageState::InUse);
     assert!(manager.remove("native-cpu").await.is_err());
-    assert!(manager.remove("bge-small-zh-v1.5").await.is_err());
+    assert!(manager.remove(&id).await.is_err());
     assert!(lease.required_runtime("native-cpu").is_some());
     assert_eq!(
         fs::read(lease.data_directory().join("weights.bin")).unwrap(),
@@ -257,20 +263,14 @@ async fn imported_model_waits_for_runtime_and_leases_protect_both() {
     );
     drop(lease);
     completed(&manager, manager.remove("native-cpu").await.unwrap()).await;
-    assert_eq!(
-        snapshot(&manager, "bge-small-zh-v1.5").state,
-        PackageState::NotPrepared
-    );
-    assert!(snapshot(&manager, "bge-small-zh-v1.5").installed);
+    check_state(PackageState::NotPrepared);
+    assert!(snapshot(&manager, &id).installed);
     completed(
         &manager,
         manager.start_download("native-cpu").await.unwrap(),
     )
     .await;
-    assert_eq!(
-        snapshot(&manager, "bge-small-zh-v1.5").state,
-        PackageState::Ready
-    );
+    check_state(PackageState::Ready);
     manager.shutdown().await.unwrap();
 }
 

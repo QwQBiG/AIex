@@ -87,8 +87,14 @@ impl ModelManager {
             .collect();
         let state = State {
             slots: packages
-                .keys()
-                .map(|id| (id.clone(), Slot::default()))
+                .iter()
+                .map(|(id, package)| {
+                    let slot = Slot {
+                        total_bytes: package.total_bytes(),
+                        ..Slot::default()
+                    };
+                    (id.clone(), slot)
+                })
                 .collect(),
             operations: BTreeMap::new(),
         };
@@ -143,6 +149,24 @@ impl ModelManager {
             .values()
             .map(|package| self.inner.snapshot(package, &state))
             .collect())
+    }
+
+    /// Returns the same status as a snapshot without copying package metadata.
+    pub fn package_state(&self, id: &str) -> Result<PackageState, AppError> {
+        let package = self
+            .inner
+            .packages
+            .get(id)
+            .ok_or_else(|| AppError::configuration("unknown package"))?;
+        let state = self.inner.lock()?;
+        let slot = &state.slots[id];
+        let operation = slot.busy.and_then(|id| state.operations.get(&id));
+        Ok(slot.status(operation, self.inner.ready(package, &state)))
+    }
+
+    pub fn has_active_operations(&self) -> Result<bool, AppError> {
+        let state = self.inner.lock()?;
+        Ok(state.slots.values().any(|slot| slot.busy.is_some()))
     }
 
     pub fn operation(&self, id: Uuid) -> Result<OperationSnapshot, AppError> {
@@ -252,6 +276,25 @@ impl ModelManager {
     }
 }
 
+impl Slot {
+    fn status(&self, operation: Option<&Operation>, ready: bool) -> PackageState {
+        if let Some(operation) = operation {
+            match operation.snapshot.phase {
+                OperationPhase::Verifying | OperationPhase::Committing => PackageState::Verifying,
+                _ => PackageState::Downloading,
+            }
+        } else if self.error.is_some() {
+            PackageState::Error
+        } else if self.leases > 0 {
+            PackageState::InUse
+        } else if ready {
+            PackageState::Ready
+        } else {
+            PackageState::NotPrepared
+        }
+    }
+}
+
 impl Inner {
     pub(super) fn lock(&self) -> Result<MutexGuard<'_, State>, AppError> {
         self.state
@@ -284,20 +327,6 @@ impl Inner {
         let slot = &state.slots[package.id()];
         let operation = slot.busy.and_then(|id| state.operations.get(&id));
         let ready = self.ready(package, state);
-        let status = if let Some(operation) = operation {
-            match operation.snapshot.phase {
-                OperationPhase::Verifying | OperationPhase::Committing => PackageState::Verifying,
-                _ => PackageState::Downloading,
-            }
-        } else if slot.error.is_some() {
-            PackageState::Error
-        } else if slot.leases > 0 {
-            PackageState::InUse
-        } else if ready {
-            PackageState::Ready
-        } else {
-            PackageState::NotPrepared
-        };
         let (name, backend, capabilities, runtimes) = match package {
             Package::Model(model) => (
                 model.name.clone(),
@@ -315,9 +344,9 @@ impl Inner {
             backend,
             capabilities,
             runtimes,
-            state: status,
+            state: slot.status(operation, ready),
             installed: slot.installed,
-            bytes: package.total_bytes(),
+            bytes: slot.total_bytes,
             active_operation: slot.busy,
             error: slot.error.clone().or_else(|| {
                 (slot.installed && !ready && operation.is_none())

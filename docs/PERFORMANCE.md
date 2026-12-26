@@ -2,7 +2,21 @@
 
 [简体中文](#简体中文) · [All guides](README.md)
 
-## Results
+## Model metadata and status
+
+The [Windows x64 run at `6e8c261`](https://github.com/QwQBiG/AIex/actions/runs/51909376426) compared three operations in the same process. Each row measures a separate part of the application. Disk access, file hashing, model loading and inference are outside the timed sections.
+
+| Operation | Baseline | Updated | Time saved |
+| --- | ---: | ---: | ---: |
+| Parse and compare six installed manifests | 2.222 ms | 0.317 ms | 85.7% |
+| Look up one dialogue model's state | 1,236 ns | 30 ns | 97.5% |
+| Check 991 relative paths | 227.75 µs | 120.90 µs | 46.9% |
+
+The [metadata benchmark](../crates/ai-ex-model-manager/benches/efficiency/metadata.rs) checks that both implementations write identical manifest bytes. It then compares the previous JSON tree conversion with direct comparison of parsed records. The manager still checks file sizes and hashes on disk.
+
+The status case uses the same empty store and cached package sizes for both paths. It compares building a full snapshot and finding one entry with querying that entry directly. The path case measures the Windows filename rules across 3,967 components, comparing uppercase string allocation with direct ASCII case comparisons.
+
+## Request signals and digests
 
 In the [Windows x64 run](https://github.com/QwQBiG/AIex/actions/runs/51897456406) at `d71a52c` with Rust 1.96.0, switching from Tokio watch channels to Asyncband latches saved 25.1% with task scheduling included. Across the three passes the saving ranged from 22.8% to 26.0%. These timings cover coordination, so they cannot predict model response times.
 
@@ -43,7 +57,7 @@ All 430 shipped file sources follow manifest order. Checking exact pairs skips t
 
 Run [Rust efficiency benchmarks](../.github/workflows/efficiency.yml) from the Actions tab for a historical comparison. It checks out three pinned validators, builds one optimized binary with two Cargo jobs and runs it three times on the same Windows runner. Each `BENCH` log line includes the batch size and all 24 timings in nanoseconds per operation.
 
-To run the signal and digest comparisons and the current validator locally, use a checkout with `config/native-catalog.json` and run this from the repository root.
+For local comparisons of signals, digests, manifests and status, use a checkout with `config/native-catalog.json` and run this from the repository root. This also measures the current catalog validator. The historical path and catalog comparisons run in the workflow.
 
 ```console
 cargo bench --locked -p ai-ex-model-manager --bench efficiency -j 1
@@ -55,7 +69,21 @@ The [harness](../crates/ai-ex-model-manager/benches/efficiency/main.rs) warms ea
 
 [English](#rust-performance-measurements) · [文档索引](README.zh-CN.md)
 
-### 实测结果
+### 模型清单和状态查询
+
+[Windows x64 基准记录](https://github.com/QwQBiG/AIex/actions/runs/51909376426)对应提交 `6e8c261`。每行在同一进程中对照两种实现，计时不含磁盘读取、文件哈希、模型加载和推理。
+
+| 操作 | 优化前 | 优化后 | 耗时减少 |
+| --- | ---: | ---: | ---: |
+| 解析和比对六份已安装清单 | 2.222 ms | 0.317 ms | 85.7% |
+| 查询一个对话模型的状态 | 1,236 ns | 30 ns | 97.5% |
+| 检查 991 条相对路径 | 227.75 µs | 120.90 µs | 46.9% |
+
+[清单基准](../crates/ai-ex-model-manager/benches/efficiency/metadata.rs)先确认新旧实现写出的清单逐字节一致，再对比转成 JSON 树后比较和直接比较解析结果的耗时。管理器仍会核对磁盘上的文件大小和哈希值。
+
+状态测试使用同一个空模型库，两种方案都复用已缓存的包大小。旧路径先生成所有包的快照再查找目标，新路径直接查询一个包。路径测试覆盖 3,967 个路径段，比较了 Windows 文件名检查中逐段生成大写字符串与直接忽略 ASCII 大小写进行匹配的开销。
+
+### 请求通知与摘要编码
 
 [Windows x64 基准记录](https://github.com/QwQBiG/AIex/actions/runs/51897456406)使用 Rust 1.96.0 和提交 `d71a52c`。计入任务调度后，Asyncband 的 Latch 相比 Tokio watch 通道节省 25.1% 的耗时，三次分别节省 22.8%、24.8% 和 26.0%。这里只测了协调开销，无法据此推算模型响应时间。
 
@@ -96,6 +124,6 @@ FastLabs 的 bases 降低了 32 字节摘要转十六进制的开销。输入越
 
 在仓库的 Actions 页面运行 [Rust efficiency benchmarks](../.github/workflows/efficiency.yml)，可以对比三个历史版本和当前版本的目录校验逻辑。远端最多使用两个 Cargo 编译任务，生成一个优化版程序，在同一台 Windows 主机上运行三次。每行 `BENCH` 日志都保留了每批迭代次数和 24 轮的单次操作平均耗时，单位为纳秒。
 
-本地可在包含 `config/native-catalog.json` 的仓库根目录执行 `cargo bench --locked -p ai-ex-model-manager --bench efficiency -j 1`，比较通知和编码方案，并测量当前目录校验逻辑。
+本地可在包含 `config/native-catalog.json` 的仓库根目录执行 `cargo bench --locked -p ai-ex-model-manager --bench efficiency -j 1`，比较通知、摘要编码、清单比对和状态查询，并测量当前目录校验逻辑。路径和目录校验的历史版本对照由远端工作流运行。
 
 [基准程序](../crates/ai-ex-model-manager/benches/efficiency/main.rs)先为各项预热，直到每批耗时至少达到 15 毫秒。每轮轮换起始项，每个周期反转执行顺序。每次运行取 24 轮平均耗时的中位数，再取三次运行结果的中位数。节省比例用四舍五入前的数值按 `1 − 新耗时 / 旧耗时` 计算。

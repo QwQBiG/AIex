@@ -6,6 +6,7 @@ use serde_json::json;
 
 mod catalogs;
 mod digests;
+mod metadata;
 mod signals;
 
 // The historical catalog modules reference crate::files. Keep their hash helper

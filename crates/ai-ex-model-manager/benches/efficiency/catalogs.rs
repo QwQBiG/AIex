@@ -33,6 +33,7 @@ pub(super) fn run() {
     ))
     .expect("run from a checkout with the native catalog");
     let mut catalog: DistributionCatalog = serde_json::from_slice(&input).unwrap();
+    super::metadata::run(&catalog);
     measure("catalog_shipped", &catalog);
     for model in &mut catalog.models {
         if let PackageSource::Files { files } = &mut model.source {

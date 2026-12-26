@@ -27,16 +27,20 @@ fn is_device_name(component: &str) -> bool {
         .split('.')
         .next()
         .unwrap_or("")
-        .trim_end_matches(' ')
-        .to_ascii_uppercase();
-    matches!(
-        stem.as_str(),
-        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
-    ) || matches!(
-        stem.strip_prefix("COM")
-            .or_else(|| stem.strip_prefix("LPT")),
-        Some("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³")
-    )
+        .trim_end_matches(' ');
+    match stem.len() {
+        3 => ["CON", "PRN", "AUX", "NUL"]
+            .iter()
+            .any(|name| stem.eq_ignore_ascii_case(name)),
+        // Windows also reserves the two-byte UTF-8 superscripts ¹, ² and ³.
+        4 | 5 => stem.split_at_checked(3).is_some_and(|(prefix, suffix)| {
+            (prefix.eq_ignore_ascii_case("COM") || prefix.eq_ignore_ascii_case("LPT"))
+                && (matches!(suffix.as_bytes(), [b'1'..=b'9']) || matches!(suffix, "¹" | "²" | "³"))
+        }),
+        6 => stem.eq_ignore_ascii_case("CONIN$"),
+        7 => stem.eq_ignore_ascii_case("CONOUT$"),
+        _ => false,
+    }
 }
 
 #[cfg(test)]
@@ -45,7 +49,17 @@ mod tests {
 
     #[test]
     fn accepts_relative_wav_and_unicode_resources() {
-        for path in ["reference.wav", "voices/人物 voice.wav", "模型/model.onnx"] {
+        for path in [
+            "reference.wav",
+            "voices/人物 voice.wav",
+            "模型/model.onnx",
+            "x你.bin",
+            "xy你.bin",
+            "COM0",
+            "lpt10",
+            "COM⁴.bin",
+            "LPT１",
+        ] {
             validate_relative_path(path).unwrap();
         }
     }
@@ -71,8 +85,14 @@ mod tests {
             "con.json",
             "x/COM1.bin",
             "x/lpt9",
+            "x/coM¹ .bin",
+            "lpT²/voice.wav",
+            "COM³",
+            "conIn$.txt",
+            "CoNoUt$",
             "x/a?b",
             "x/\0file",
+            "x/\u{85}file",
         ] {
             assert!(validate_relative_path(path).is_err(), "accepted {path:?}");
         }
