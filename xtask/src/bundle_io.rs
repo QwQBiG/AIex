@@ -1,8 +1,8 @@
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::Path;
 
-use ring::digest::{Context, SHA256};
+use ring::digest::SHA256;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -50,11 +50,7 @@ pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
 }
 
 pub fn hash_bytes(bytes: &[u8]) -> String {
-    hex(ring::digest::digest(&SHA256, bytes).as_ref())
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    bases::Base16Lower::encode(ring::digest::digest(&SHA256, bytes).as_ref())
 }
 
 pub fn regular_file(path: &Path) -> Result<File> {
@@ -94,22 +90,7 @@ fn is_reparse(_: &std::fs::Metadata) -> bool {
     false
 }
 
-pub fn hash_reader(reader: &mut impl Read) -> Result<(u64, String)> {
-    let mut context = Context::new(&SHA256);
-    let mut bytes = 0;
-    let mut buffer = [0; 64 * 1024];
-    loop {
-        let count = reader
-            .read(&mut buffer)
-            .map_err(|error| error.to_string())?;
-        if count == 0 {
-            break;
-        }
-        context.update(&buffer[..count]);
-        bytes += count as u64;
-    }
-    Ok((bytes, hex(context.finish().as_ref())))
-}
+pub use xtask::hash_reader;
 
 pub fn hash_file(path: &Path) -> Result<(u64, String)> {
     hash_reader(&mut regular_file(path)?)
@@ -117,7 +98,7 @@ pub fn hash_file(path: &Path) -> Result<(u64, String)> {
 
 pub fn verify_file(path: &Path, bytes: u64, sha256: &str) -> Result<()> {
     let (actual_bytes, actual_sha) = hash_file(path)?;
-    if actual_bytes != bytes || actual_sha != sha256.to_ascii_lowercase() {
+    if actual_bytes != bytes || !actual_sha.eq_ignore_ascii_case(sha256) {
         return Err(format!("size/SHA256 mismatch: {}", path.display()));
     }
     Ok(())

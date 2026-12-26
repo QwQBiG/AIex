@@ -24,6 +24,7 @@ ai-ex-inference = { path = "../ai-ex-inference" }
 ai-ex-model-catalog = { path = "../ai-ex-model-catalog" }
 ai-ex-model-manager = { path = "../ai-ex-model-manager" }
 async-trait.workspace = true
+asyncband = { workspace = true, features = ["latch"] }
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

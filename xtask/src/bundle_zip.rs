@@ -120,12 +120,9 @@ fn write_entries(
             remaining -= size;
             since_check += size;
         }
-        let sha256: String = context
-            .finish()
-            .as_ref()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
+        let mut encoded = [0; ring::digest::SHA256_OUTPUT_LEN * 2];
+        let sha256 = bases::Base16Lower::encode_into(context.finish().as_ref(), &mut encoded)
+            .expect("buffer fits the SHA256 digest");
         if bytes != entry.artifact.bytes || !sha256.eq_ignore_ascii_case(&entry.artifact.sha256) {
             return Err(format!(
                 "input changed while archiving: {}",

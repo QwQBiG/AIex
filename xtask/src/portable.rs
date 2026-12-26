@@ -5,7 +5,8 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::process::Command;
 
-use ring::digest::{Context, SHA256};
+#[cfg(test)]
+use ring::digest::SHA256;
 use serde_json::{Value, json};
 use zip::write::SimpleFileOptions;
 
@@ -334,19 +335,5 @@ fn write_archive(destination: &Path, archive: &Path, name: &str) -> Result<Strin
     zip.finish()
         .map_err(|e| format!("cannot finish archive: {e}"))?;
     let mut input = File::open(archive).map_err(|e| e.to_string())?;
-    let mut context = Context::new(&SHA256);
-    let mut buffer = [0_u8; 65536];
-    loop {
-        let count = input.read(&mut buffer).map_err(|e| e.to_string())?;
-        if count == 0 {
-            break;
-        }
-        context.update(&buffer[..count]);
-    }
-    Ok(context
-        .finish()
-        .as_ref()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect())
+    crate::bundle_io::hash_reader(&mut input).map(|(_, digest)| digest)
 }

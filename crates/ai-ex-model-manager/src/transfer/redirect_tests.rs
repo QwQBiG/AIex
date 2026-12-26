@@ -84,7 +84,7 @@ async fn scenario(
     let result = tokio::time::timeout(
         Duration::from_secs(4),
         response(
-            &Cancellation::default(),
+            &OperationSignals::new(),
             &client,
             "http://origin.invalid/weights",
         ),

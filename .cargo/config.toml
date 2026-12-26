@@ -13,3 +13,10 @@ debug = 1
 
 [profile.test]
 debug = 1
+
+# Keep line information for workspace code. Skip symbols for dependencies.
+[profile.dev.package."*"]
+debug = 0
+
+[profile.test.package."*"]
+debug = 0

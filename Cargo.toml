@@ -48,6 +48,8 @@ license = "MIT"
 
 [workspace.dependencies]
 async-trait = "0.1.89"
+asyncband = { version = "=0.8.1", default-features = false }
+bases = { version = "=0.1.1", default-features = false, features = ["alloc"] }
 cpal = "0.16.0"
 futures-util = "0.3.31"
 reqwest = { version = "0.12.23", default-features = false, features = ["json", "multipart", "rustls-tls", "stream", "http2"] }

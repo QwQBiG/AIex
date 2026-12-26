@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use ai_ex_domain::AppError;
 use ai_ex_model_catalog::{
@@ -311,6 +311,15 @@ pub(crate) fn validate_url(value: &str) -> Result<(), AppError> {
     Ok(())
 }
 
+// Exact names are used for files. In sorted order all descendants of a
+// directory share a contiguous range beginning at its slash-terminated prefix.
+pub(crate) fn artifact_index(artifacts: &[Artifact]) -> BTreeMap<&str, &Artifact> {
+    artifacts
+        .iter()
+        .map(|file| (file.path.as_str(), file))
+        .collect()
+}
+
 fn validate_source(source: &PackageSource, artifacts: &[Artifact]) -> Result<(), AppError> {
     if artifacts.len() > 10_000 {
         return Err(invalid("too many package artifacts"));
@@ -330,11 +339,11 @@ fn validate_source(source: &PackageSource, artifacts: &[Artifact]) -> Result<(),
             }
         }
         PackageSource::Files { files } => {
+            let index = artifact_index(artifacts);
             let mut seen = HashSet::new();
             for file in files {
-                let artifact = artifacts
-                    .iter()
-                    .find(|item| item.path == file.path)
+                let artifact = index
+                    .get(file.path.as_str())
                     .ok_or_else(|| invalid("download references an undeclared artifact"))?;
                 if !seen.insert(file.path.to_uppercase()) {
                     return Err(invalid("duplicate download artifact"));
@@ -344,8 +353,8 @@ fn validate_source(source: &PackageSource, artifacts: &[Artifact]) -> Result<(),
                     DownloadLocation::Inline { content } => {
                         if content.len() > 1024 * 1024
                             || content.len() as u64 != artifact.bytes
-                            || crate::files::hash_bytes(content.as_bytes())
-                                != artifact.sha256.to_ascii_lowercase()
+                            || !crate::files::hash_bytes(content.as_bytes())
+                                .eq_ignore_ascii_case(&artifact.sha256)
                         {
                             return Err(invalid("inline artifact does not match its manifest"));
                         }

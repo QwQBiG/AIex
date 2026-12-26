@@ -221,6 +221,7 @@ dependencies = [
  "ai-ex-domain",
  "ai-ex-memory",
  "ai-ex-platform-windows",
+ "bases",
  "flate2",
  "reqwest",
  "ring",
@@ -248,6 +249,8 @@ version = "0.10.0-alpha.1"
 dependencies = [
  "ai-ex-domain",
  "ai-ex-model-catalog",
+ "asyncband",
+ "bases",
  "futures-util",
  "reqwest",
  "ring",
@@ -270,6 +273,7 @@ dependencies = [
  "ai-ex-model-catalog",
  "ai-ex-model-manager",
  "async-trait",
+ "asyncband",
  "hound",
  "ring",
  "serde",
@@ -299,6 +303,7 @@ dependencies = [
  "ai-ex-domain",
  "ai-ex-platform-windows",
  "async-trait",
+ "bases",
  "futures-util",
  "reqwest",
  "ring",
@@ -558,6 +563,12 @@ name = "base64"
 version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
+
+[[package]]
+name = "bases"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5684a9e858298f0c252502c607c5b073f8e6bfa8daf07e34849adcb70d347033"
 
 [[package]]
 name = "bitflags"
@@ -3135,6 +3146,7 @@ dependencies = [
  "ai-ex-ollama",
  "ai-ex-platform-windows",
  "base64",
+ "bases",
  "bzip2",
  "flate2",
  "lzma-rust2",

@@ -201,10 +201,7 @@ pub(super) fn prepare(mut options: ChromaCopyExportOptions) -> Result<CheckedCop
         .canonicalize()
         .map_err(|e| unavailable("cannot resolve native server", e))?;
     let mut native = open_locked(&options.native_server)?;
-    let native_hash = digest(&mut native)?
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<String>();
+    let native_hash = bases::Base16Lower::encode(&digest(&mut native)?);
     const PINNED: &str = "71884ca430ae3118d46d51a10e733f77100aff368cc0cd64363a602d1ecdeb35";
     if !options.server_sha256.eq_ignore_ascii_case(PINNED) || native_hash != PINNED {
         return Err(invalid(

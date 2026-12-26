@@ -7,7 +7,6 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use ring::digest::{Context, SHA256};
 use serde_json::{Value, json};
 
 use crate::portable_verify_archive::{self, ArchiveLayout};
@@ -27,21 +26,7 @@ struct CheckResult {
 
 fn digest(reader: &mut File) -> Result<String, String> {
     reader.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
-    let mut context = Context::new(&SHA256);
-    let mut buffer = [0; 65536];
-    loop {
-        let count = reader.read(&mut buffer).map_err(|e| e.to_string())?;
-        if count == 0 {
-            break;
-        }
-        context.update(&buffer[..count]);
-    }
-    Ok(context
-        .finish()
-        .as_ref()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect())
+    crate::bundle_io::hash_reader(reader).map(|(_, digest)| digest)
 }
 
 fn file_digest(path: &Path) -> Result<String, String> {

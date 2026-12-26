@@ -9,6 +9,7 @@ license.workspace = true
 ai-ex-core = { path = "../ai-ex-core" }
 ai-ex-domain = { path = "../ai-ex-domain" }
 async-trait.workspace = true
+bases.workspace = true
 futures-util.workspace = true
 reqwest.workspace = true
 serde.workspace = true

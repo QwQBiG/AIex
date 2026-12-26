@@ -18,6 +18,10 @@ on:
       - 'crates/ai-ex-desktop/**'
       - 'config/ai-ex.portable.example.toml'
 
+concurrency:
+  group: portable-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

@@ -1,35 +1,67 @@
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use ai_ex_inference::RequestIdentity;
+use asyncband::latch::Latch;
 use uuid::Uuid;
 
 use super::*;
 
-#[derive(Clone)]
-pub(super) struct RequestRecord {
+pub(super) type Registry = Arc<Mutex<HashMap<Uuid, Arc<RequestRecord>>>>;
+
+const QUEUED: u8 = 0;
+const ACTIVE: u8 = 1;
+const SKIPPED: u8 = 2;
+
+pub(crate) struct RequestRecord {
     identity: RequestIdentity,
-    cancellation: watch::Sender<bool>,
-    finished: watch::Receiver<bool>,
-    active: Arc<AtomicBool>,
+    dispatch: AtomicU8,
+    cancelled: Latch,
+    finished: Latch,
+}
+
+impl RequestRecord {
+    pub(crate) fn try_start(&self) -> bool {
+        self.dispatch
+            .compare_exchange(QUEUED, ACTIVE, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+            && self.cancelled.try_wait().is_err()
+    }
+
+    pub(crate) async fn cancelled(&self) {
+        self.cancelled.wait().await;
+    }
+
+    async fn cancel(&self) {
+        self.cancelled.count_down();
+        // Only one side can claim a queued request. Leave ACTIVE set so
+        // concurrent cancellers all wait for the same cleanup acknowledgment.
+        if self
+            .dispatch
+            .compare_exchange(QUEUED, SKIPPED, Ordering::AcqRel, Ordering::Acquire)
+            == Err(ACTIVE)
+        {
+            self.finished.wait().await;
+        }
+    }
 }
 
 pub(crate) struct RequestDone {
-    requests: Arc<Mutex<HashMap<Uuid, RequestRecord>>>,
-    identity: RequestIdentity,
-    finished: watch::Sender<bool>,
-    active: Arc<AtomicBool>,
+    requests: Registry,
+    pub(crate) record: Arc<RequestRecord>,
 }
 
 pub(super) fn register(
-    entry: &Entry,
+    registry: &Registry,
     identity: RequestIdentity,
-) -> Result<(watch::Receiver<bool>, Arc<AtomicBool>, RequestDone), AppError> {
-    let (cancellation, receiver) = watch::channel(false);
-    let (finished, done) = watch::channel(false);
-    let active = Arc::new(AtomicBool::new(false));
-    let mut requests = entry
-        .requests
+) -> Result<RequestDone, AppError> {
+    let record = Arc::new(RequestRecord {
+        identity,
+        dispatch: AtomicU8::new(QUEUED),
+        cancelled: Latch::new(1),
+        finished: Latch::new(1),
+    });
+    let mut requests = registry
         .lock()
         .map_err(|_| files::error("native request registry unavailable"))?;
     if requests.contains_key(&identity.request_id) {
@@ -37,25 +69,11 @@ pub(super) fn register(
             "native request ID is already in flight",
         ));
     }
-    requests.insert(
-        identity.request_id,
-        RequestRecord {
-            identity,
-            cancellation,
-            finished: done,
-            active: active.clone(),
-        },
-    );
-    Ok((
-        receiver,
-        active.clone(),
-        RequestDone {
-            requests: entry.requests.clone(),
-            identity,
-            finished,
-            active,
-        },
-    ))
+    requests.insert(identity.request_id, record.clone());
+    Ok(RequestDone {
+        requests: registry.clone(),
+        record,
+    })
 }
 
 impl NativeWorkerPool {
@@ -84,47 +102,73 @@ impl NativeWorkerPool {
             .get(&identity.request_id)
             .filter(|record| record.identity == identity)
             .cloned();
-        let Some(mut record) = record else {
-            return Ok(());
-        };
-        record.cancellation.send_replace(true);
-        if !record.active.load(Ordering::SeqCst) {
-            return Ok(());
+        if let Some(record) = record {
+            record.cancel().await;
         }
-        loop {
-            let finished = *record.finished.borrow_and_update();
-            if finished {
-                return Ok(());
-            }
-            record.finished.changed().await.map_err(|_| {
-                AppError::unavailable("native cancellation ended without cleanup acknowledgement")
-            })?;
-        }
+        Ok(())
     }
 }
 
 impl Drop for RequestDone {
     fn drop(&mut self) {
-        self.active.store(false, Ordering::SeqCst);
+        let id = self.record.identity.request_id;
         if let Ok(mut requests) = self.requests.lock()
             && requests
-                .get(&self.identity.request_id)
-                .is_some_and(|record| record.identity == self.identity)
+                .get(&id)
+                .is_some_and(|record| Arc::ptr_eq(record, &self.record))
         {
-            requests.remove(&self.identity.request_id);
+            requests.remove(&id);
         }
-        self.finished.send_replace(true);
+        self.record.finished.count_down();
     }
 }
 
-pub(crate) async fn requested(receiver: &mut watch::Receiver<bool>) {
-    loop {
-        let cancelled = *receiver.borrow_and_update();
-        if cancelled {
-            return;
-        }
-        if receiver.changed().await.is_err() {
-            std::future::pending::<()>().await;
-        }
+#[cfg(test)]
+mod tests {
+    use std::pin::pin;
+    use std::task::{Context, Waker};
+
+    use super::*;
+
+    fn registered() -> RequestDone {
+        register(
+            &Registry::default(),
+            RequestIdentity {
+                session_id: Uuid::new_v4(),
+                request_id: Uuid::new_v4(),
+                generation: 1,
+            },
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn queued_cancellation_acknowledges_without_waiting_for_the_worker() {
+        let done = registered();
+        let mut cx = Context::from_waker(Waker::noop());
+        assert!(pin!(done.record.cancel()).poll(&mut cx).is_ready());
+        assert!(!done.record.try_start());
+        assert!(pin!(done.record.cancelled()).poll(&mut cx).is_ready());
+        assert!(pin!(done.record.cancel()).poll(&mut cx).is_ready());
+    }
+
+    #[test]
+    fn every_active_canceller_waits_for_registry_cleanup() {
+        let done = registered();
+        let requests = done.requests.clone();
+        let record = done.record.clone();
+        assert!(record.try_start());
+        let mut cx = Context::from_waker(Waker::noop());
+        let mut first = pin!(record.cancel());
+        let mut second = pin!(record.cancel());
+        assert!(first.as_mut().poll(&mut cx).is_pending());
+        assert!(second.as_mut().poll(&mut cx).is_pending());
+        assert!(pin!(record.cancelled()).poll(&mut cx).is_ready());
+
+        drop(done);
+        assert!(requests.lock().unwrap().is_empty());
+        assert!(first.poll(&mut cx).is_ready());
+        assert!(second.poll(&mut cx).is_ready());
+        assert!(pin!(record.cancel()).poll(&mut cx).is_ready());
     }
 }

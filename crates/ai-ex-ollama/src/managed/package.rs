@@ -279,12 +279,9 @@ pub(super) fn verify_file_cancellable(
         }
         digest.update(&buffer[..read]);
     }
-    let actual: String = digest
-        .finish()
-        .as_ref()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let mut encoded = [0; ring::digest::SHA256_OUTPUT_LEN * 2];
+    let actual: &str = bases::Base16Lower::encode_into(digest.finish().as_ref(), &mut encoded)
+        .expect("buffer fits the SHA256 digest");
     if actual != expected {
         return Err(AppError::unavailable(
             "managed Ollama resource digest mismatch",
