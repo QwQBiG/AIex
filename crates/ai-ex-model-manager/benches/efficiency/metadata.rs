@@ -10,6 +10,13 @@ mod manifest;
 use manifest::InstalledManifest;
 
 #[cfg(perf_history)]
+#[cfg_attr(
+    test,
+    expect(
+        unused_imports,
+        reason = "The pinned file imports its validator in unit tests omitted by this benchmark."
+    )
+)]
 mod previous_path {
     include!(concat!(
         env!("CARGO_MANIFEST_DIR"),
