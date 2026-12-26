@@ -285,10 +285,9 @@ pub(crate) fn validate_url(value: &str) -> Result<(), AppError> {
         || url.query().is_some()
         || url.fragment().is_some()
         || url.path().split('/').any(|segment| {
-            matches!(
-                segment.to_ascii_lowercase().as_str(),
-                "latest" | "main" | "master" | "head"
-            )
+            ["latest", "main", "master", "head"]
+                .iter()
+                .any(|name| segment.eq_ignore_ascii_case(name))
         })
     {
         return Err(invalid(
@@ -320,6 +319,28 @@ pub(crate) fn artifact_index(artifacts: &[Artifact]) -> BTreeMap<&str, &Artifact
         .collect()
 }
 
+// Manifest validation has already rejected duplicate paths, including case aliases.
+// In manifest order, exact pairwise equality proves each artifact is used once.
+pub(crate) fn source_artifacts<'a>(
+    files: &'a [ArtifactSource],
+    artifacts: &'a [Artifact],
+) -> impl Iterator<Item = Result<(&'a ArtifactSource, &'a Artifact), AppError>> {
+    let pairs = files.iter().zip(artifacts);
+    let aligned = pairs
+        .clone()
+        .all(|(file, artifact)| file.path == artifact.path);
+    let mut remaining = (!aligned).then(|| artifact_index(artifacts));
+    pairs.map(move |(file, ordered)| {
+        let artifact = match &mut remaining {
+            None => ordered,
+            Some(index) => index
+                .remove(file.path.as_str())
+                .ok_or_else(|| invalid("duplicate or undeclared download artifact"))?,
+        };
+        Ok((file, artifact))
+    })
+}
+
 fn validate_source(source: &PackageSource, artifacts: &[Artifact]) -> Result<(), AppError> {
     if artifacts.len() > 10_000 {
         return Err(invalid("too many package artifacts"));
@@ -339,15 +360,11 @@ fn validate_source(source: &PackageSource, artifacts: &[Artifact]) -> Result<(),
             }
         }
         PackageSource::Files { files } => {
-            let index = artifact_index(artifacts);
-            let mut seen = HashSet::new();
-            for file in files {
-                let artifact = index
-                    .get(file.path.as_str())
-                    .ok_or_else(|| invalid("download references an undeclared artifact"))?;
-                if !seen.insert(file.path.to_uppercase()) {
-                    return Err(invalid("duplicate download artifact"));
-                }
+            if files.len() != artifacts.len() {
+                return Err(invalid("every artifact requires one source"));
+            }
+            for pair in source_artifacts(files, artifacts) {
+                let (file, artifact) = pair?;
                 match &file.location {
                     DownloadLocation::Https { url } => validate_url(url)?,
                     DownloadLocation::Inline { content } => {
@@ -360,9 +377,6 @@ fn validate_source(source: &PackageSource, artifacts: &[Artifact]) -> Result<(),
                         }
                     }
                 }
-            }
-            if files.len() != artifacts.len() {
-                return Err(invalid("every artifact requires one source"));
             }
         }
     }

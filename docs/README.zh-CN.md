@@ -31,6 +31,7 @@
 
 - [项目目录](PROJECT_LAYOUT.md#简体中文)：主线源码、共享模块、历史参考、资源与生成物的归属。
 - [当前架构](ARCHITECTURE.md#简体中文)：实际模块、状态所有权、依赖方向和扩展边界。
+- [Rust 性能基准](PERFORMANCE.md#简体中文)记录请求通知、摘要编码和模型目录校验的实测结果与复现方法。
 - [数字人演进路线](DIGITAL_HUMAN_ROADMAP.md#简体中文)：后续载体、行为、关系与组合能力。
 - [本地控制协议](CONTROL_PROTOCOL.md#简体中文) · [插件协议](PLUGIN_PROTOCOL.md#简体中文)
 - [Bilibili 连接](BILIBILI_CONNECTOR.md#简体中文) · [离线直播模拟](SIMULATED_LIVE.md#简体中文)

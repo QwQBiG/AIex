@@ -34,12 +34,9 @@ pub(crate) async fn download(
         .map_err(network_error)?;
     match package.source() {
         PackageSource::Files { files: sources } => {
-            let index = crate::catalog::artifact_index(package.artifacts());
-            for source in sources {
+            for pair in crate::catalog::source_artifacts(sources, package.artifacts()) {
                 context.signals.check()?;
-                let artifact = index
-                    .get(source.path.as_str())
-                    .expect("catalog source is validated");
+                let (source, artifact) = pair?;
                 match &source.location {
                     DownloadLocation::Inline { content } => {
                         let mut file =

@@ -153,6 +153,73 @@ async fn completed(manager: &ModelManager, operation: Uuid) {
     );
 }
 
+fn runtime_sources(value: &mut DistributionCatalog) -> &mut Vec<ArtifactSource> {
+    let PackageSource::Files { files } = &mut value.runtimes[0].source else {
+        unreachable!()
+    };
+    files
+}
+
+#[tokio::test]
+async fn reversed_sources_install_by_exact_artifact_path() {
+    let fixture = Fixture::new();
+    let mut value = catalog();
+    runtime_sources(&mut value).reverse();
+    let manager = ModelManager::open(fixture.store(), value).await.unwrap();
+    completed(
+        &manager,
+        manager.start_download("native-cpu").await.unwrap(),
+    )
+    .await;
+    let lease = manager.acquire("native-cpu").unwrap();
+    for (path, content) in [
+        ("bge/worker.exe", "not an executable"),
+        ("bge/ort.dll", "not a DLL"),
+        ("LICENSE.txt", "synthetic fixture only"),
+    ] {
+        assert_eq!(
+            fs::read_to_string(lease.data_directory().join(path)).unwrap(),
+            content
+        );
+    }
+    drop(lease);
+    manager.shutdown().await.unwrap();
+}
+
+#[test]
+fn inline_digest_is_checked_in_both_source_orders() {
+    for reverse in [false, true] {
+        let mut value = catalog();
+        let files = runtime_sources(&mut value);
+        let DownloadLocation::Inline { content } = &mut files[0].location else {
+            unreachable!()
+        };
+        content.make_ascii_uppercase();
+        if reverse {
+            files.reverse();
+        }
+        assert!(value.validate().is_err());
+    }
+}
+
+#[test]
+fn file_sources_must_cover_every_declared_path_exactly_once() {
+    let mut missing = catalog();
+    runtime_sources(&mut missing).truncate(2);
+    assert!(missing.validate().is_err());
+
+    let mut duplicate = catalog();
+    let files = runtime_sources(&mut duplicate);
+    files[2] = files[0].clone();
+    assert!(duplicate.validate().is_err());
+
+    for path in ["license.txt", "other.txt"] {
+        let mut value = catalog();
+        runtime_sources(&mut value)[2].path = path.into();
+        assert!(value.validate().is_err(), "{path}");
+    }
+}
+
 #[tokio::test]
 async fn imported_model_waits_for_runtime_and_leases_protect_both() {
     let fixture = Fixture::new();
@@ -205,6 +272,15 @@ async fn imported_model_waits_for_runtime_and_leases_protect_both() {
         PackageState::Ready
     );
     manager.shutdown().await.unwrap();
+}
+
+#[test]
+fn floating_download_segments_are_matched_exactly_without_regard_to_case() {
+    for name in ["Latest", "mAIN", "MASTER", "hEaD"] {
+        let url = format!("https://example.invalid/model/{name}/weights.bin");
+        assert!(crate::catalog::validate_url(&url).is_err());
+    }
+    crate::catalog::validate_url("https://example.invalid/model/maintained/head.bin").unwrap();
 }
 
 #[test]
