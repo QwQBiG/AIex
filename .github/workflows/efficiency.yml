@@ -1,0 +1,59 @@
+name: Rust efficiency benchmarks
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['perf/**']
+    paths:
+      - '.github/workflows/efficiency.yml'
+      - 'crates/ai-ex-model-manager/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: efficiency-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: "2"
+      CARGO_INCREMENTAL: "0"
+      CARGO_HTTP_MULTIPLEXING: "false"
+      RUSTFLAGS: --cfg perf_history
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Read the original validator
+        uses: actions/checkout@v4
+        with:
+          ref: 1a78d1b1d710047d225c6fbbad6e69e2b1b10170
+          path: target/bench-before
+          sparse-checkout: /crates/ai-ex-model-manager/src/catalog.rs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Read the indexed validator
+        uses: actions/checkout@v4
+        with:
+          ref: 54a8e8fd3ef021e93ad78a8300cc815d225392f4
+          path: target/bench-indexed
+          sparse-checkout: /crates/ai-ex-model-manager/src/catalog.rs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - run: rustup toolchain install 1.96.0 --profile minimal
+      - run: rustc +1.96.0 -Vv
+      - name: Build one benchmark binary
+        run: cargo +1.96.0 bench --locked -p ai-ex-model-manager --bench efficiency --no-run
+      - name: Measure pass 1
+        run: cargo +1.96.0 bench --locked -p ai-ex-model-manager --bench efficiency
+      - name: Measure pass 2
+        run: cargo +1.96.0 bench --locked -p ai-ex-model-manager --bench efficiency
+      - name: Measure pass 3
+        run: cargo +1.96.0 bench --locked -p ai-ex-model-manager --bench efficiency
