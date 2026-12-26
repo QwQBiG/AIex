@@ -205,6 +205,38 @@ async fn beta_reuses_alpha_weights_but_requires_its_own_runtime() {
 }
 
 #[tokio::test]
+async fn runtime_record_preserves_json_shape_and_requires_exact_metadata() {
+    let fixture = Fixture::new();
+    let manager = ModelManager::open(fixture.store(), catalog())
+        .await
+        .unwrap();
+    completed(
+        &manager,
+        manager.start_download("native-cpu").await.unwrap(),
+    )
+    .await;
+    manager.close().await.unwrap();
+
+    let path = fixture
+        .store()
+        .join("runtimes/native-cpu/fixed-runtime-1/manifest.json");
+    let record: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    let mut expected = catalog();
+    assert_eq!(
+        record,
+        serde_json::json!({"kind": "runtime", "manifest": expected.runtimes[0].manifest})
+    );
+
+    // Only the catalog metadata changes. All installed bytes still match their digests.
+    expected.runtimes[0].manifest.licenses[0].source_url =
+        "https://example.invalid/other/LICENSE".into();
+    let reopened = ModelManager::open(fixture.store(), expected).await.unwrap();
+    assert_eq!(snapshot(&reopened, "native-cpu").state, PackageState::Error);
+    assert!(reopened.acquire("native-cpu").is_err());
+    reopened.close().await.unwrap();
+}
+
+#[tokio::test]
 async fn restart_rejects_manifest_changes_and_repair_keeps_previous_data() {
     let fixture = Fixture::new();
     let source = fixture.model_source();

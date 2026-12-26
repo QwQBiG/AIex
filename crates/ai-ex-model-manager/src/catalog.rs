@@ -30,7 +30,7 @@ pub struct RuntimePackage {
     pub source: PackageSource,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RuntimeManifest {
     pub id: String,
@@ -43,7 +43,7 @@ pub struct RuntimeManifest {
     pub ollama_executable: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RuntimeWorker {
     pub backend: ModelBackend,

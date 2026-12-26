@@ -76,13 +76,9 @@ impl NativeRuntime {
             }
             let manager = self.lock()?.manager.clone();
             let package_active = manager
-                .map(|manager| manager.snapshot())
+                .map(|manager| manager.has_active_operations())
                 .transpose()?
-                .is_some_and(|packages| {
-                    packages
-                        .iter()
-                        .any(|package| package.active_operation.is_some())
-                });
+                .unwrap_or(false);
             if self.operations.has_active()? || package_active {
                 return Err(AppError::invalid_transition(
                     "请先完成或取消模型与声音操作，再修改存储位置",

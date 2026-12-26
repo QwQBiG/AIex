@@ -70,7 +70,10 @@ impl NativeRuntime {
                             } else {
                                 NativePackageState::Error
                             }),
-                        bytes: artifacts.iter().map(|file| file.bytes).sum(),
+                        bytes: snapshot.map_or_else(
+                            || artifacts.iter().map(|file| file.bytes).sum(),
+                            |snapshot| snapshot.bytes,
+                        ),
                         installed: snapshot.is_some_and(|snapshot| snapshot.installed),
                         active_operation: snapshot.and_then(|snapshot| snapshot.active_operation),
                         error: snapshot

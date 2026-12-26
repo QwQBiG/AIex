@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -13,7 +14,10 @@ use uuid::Uuid;
 use crate::{DistributionCatalog, ModelPackage, PackageSource, RuntimeManifest, RuntimePackage};
 
 mod jobs;
+mod manifest;
 mod state;
+
+use manifest::InstalledManifest;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -107,6 +111,7 @@ struct State {
 
 #[derive(Default)]
 struct Slot {
+    total_bytes: u64,
     installed: bool,
     busy: Option<Uuid>,
     leases: usize,
@@ -147,18 +152,6 @@ impl OperationSignals {
     pub(crate) async fn cancelled(&self) {
         self.cancelled.wait().await;
     }
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(
-    tag = "kind",
-    content = "manifest",
-    rename_all = "snake_case",
-    deny_unknown_fields
-)]
-enum InstalledManifest {
-    Model(ai_ex_model_catalog::ModelManifest),
-    Runtime(RuntimeManifest),
 }
 
 #[derive(Clone)]
@@ -213,10 +206,10 @@ impl Package {
             self.revision()
         )
     }
-    fn installed_manifest(&self) -> InstalledManifest {
+    fn installed_manifest(&self) -> InstalledManifest<'_> {
         match self {
-            Self::Model(p) => InstalledManifest::Model(p.manifest.clone()),
-            Self::Runtime(p) => InstalledManifest::Runtime(p.manifest.clone()),
+            Self::Model(p) => InstalledManifest::Model(Cow::Borrowed(&p.manifest)),
+            Self::Runtime(p) => InstalledManifest::Runtime(Cow::Borrowed(&p.manifest)),
         }
     }
     fn total_bytes(&self) -> u64 {

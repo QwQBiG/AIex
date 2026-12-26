@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use ai_ex_config::native::VoicePreset;
 use ai_ex_domain::ComponentHealth;
+use ai_ex_model_manager::PackageState;
 
 use super::*;
 
@@ -70,17 +71,8 @@ impl NativeRuntime {
         let ready = state
             .manager
             .as_ref()
-            .and_then(|manager| manager.snapshot().ok())
-            .is_some_and(|packages| {
-                packages.iter().any(|package| {
-                    package.id == dialogue.model_id
-                        && matches!(
-                            package.state,
-                            ai_ex_model_manager::PackageState::Ready
-                                | ai_ex_model_manager::PackageState::InUse
-                        )
-                })
-            });
+            .and_then(|manager| manager.package_state(&dialogue.model_id).ok())
+            .is_some_and(|status| matches!(status, PackageState::Ready | PackageState::InUse));
         if ready {
             ComponentHealth {
                 component: "native".into(),

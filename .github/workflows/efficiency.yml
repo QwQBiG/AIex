@@ -6,6 +6,7 @@ on:
     branches: ['perf/**']
     paths:
       - '.github/workflows/efficiency.yml'
+      - 'crates/ai-ex-model-catalog/src/path.rs'
       - 'crates/ai-ex-model-manager/**'
 
 permissions:
@@ -47,12 +48,14 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
-      - name: Read the validator before URL comparison changes
+      - name: Read the earlier catalog and path validators
         uses: actions/checkout@v4
         with:
           ref: 1dce3e23b3f5b742c4df651da69b3bd71a636b76
           path: target/bench-ordered
-          sparse-checkout: /crates/ai-ex-model-manager/src/catalog.rs
+          sparse-checkout: |
+            /crates/ai-ex-model-manager/src/catalog.rs
+            /crates/ai-ex-model-catalog/src/path.rs
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
