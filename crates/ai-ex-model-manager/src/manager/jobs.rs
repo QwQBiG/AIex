@@ -124,7 +124,7 @@ impl ModelManager {
             }
         }
         let id = Uuid::new_v4();
-        let cancel = Arc::new(Cancellation::default());
+        let signals = Arc::new(OperationSignals::new());
         let phase = match action {
             Action::Download => OperationPhase::Downloading,
             Action::Import(_) => OperationPhase::Importing,
@@ -141,7 +141,7 @@ impl ModelManager {
                     total_bytes: package.total_bytes(),
                     error: None,
                 },
-                cancel: cancel.clone(),
+                signals: signals.clone(),
                 task: None,
             },
         );
@@ -154,7 +154,7 @@ impl ModelManager {
         let context = TaskContext {
             inner: self.inner.clone(),
             id,
-            cancel,
+            signals,
         };
         let task = tokio::spawn(async move {
             let result = execute(&context, &package, action).await;
@@ -170,7 +170,7 @@ impl ModelManager {
 }
 
 async fn execute(context: &TaskContext, package: &Package, action: Action) -> Result<(), AppError> {
-    context.cancel.check()?;
+    context.signals.check()?;
     if matches!(action, Action::Remove) {
         return remove(context, package).await;
     }
@@ -198,15 +198,15 @@ async fn execute(context: &TaskContext, package: &Package, action: Action) -> Re
             Action::Remove => unreachable!(),
         }
         context.phase(OperationPhase::Verifying)?;
-        let artifacts = package.artifacts().to_vec();
+        let checked = package.clone();
         let verify_data = data.clone();
-        let cancel = context.cancel.clone();
+        let signals = context.signals.clone();
         tokio::task::spawn_blocking(move || {
-            files::verify_files(&artifacts, &verify_data, &|| cancel.check())
+            files::verify_files(checked.artifacts(), &verify_data, &|| signals.check())
         })
         .await
         .map_err(io_error)??;
-        context.cancel.check()?;
+        context.signals.check()?;
         files::write_json(
             &staging.join("manifest.json"),
             &package.installed_manifest(),
@@ -264,9 +264,8 @@ pub(super) fn verify_installed(
 
 fn complete(context: &TaskContext, package: &Package, installed: bool) -> Result<(), AppError> {
     let mut state = context.inner.lock()?;
-    context.cancel.check()?;
+    context.signals.check()?;
     complete_locked(context.id, package.id(), installed, &mut state);
-    context.inner.changed.notify_waiters();
     Ok(())
 }
 
@@ -284,6 +283,7 @@ fn complete_locked(id: Uuid, package_id: &str, installed: bool, state: &mut Stat
         .expect("active operation exists");
     operation.snapshot.phase = OperationPhase::Completed;
     operation.snapshot.completed_bytes = operation.snapshot.total_bytes;
+    operation.signals.finished.count_down();
 }
 
 fn commit(context: &TaskContext, package: &Package, staging: &Path) -> Result<(), AppError> {
@@ -304,7 +304,7 @@ fn commit(context: &TaskContext, package: &Package, staging: &Path) -> Result<()
         .join(".retired")
         .join(context.id.to_string());
     let mut state = context.inner.lock()?;
-    context.cancel.check()?;
+    context.signals.check()?;
     let existed = destination.try_exists().map_err(io_error)?;
     if existed {
         files::checked_path(&context.inner.root, &package.relative_directory())?;
@@ -324,7 +324,6 @@ fn commit(context: &TaskContext, package: &Package, staging: &Path) -> Result<()
         return Err(io_error(error));
     }
     complete_locked(context.id, package.id(), true, &mut state);
-    context.inner.changed.notify_waiters();
     Ok(())
 }
 
@@ -344,7 +343,7 @@ async fn remove(context: &TaskContext, package: &Package) -> Result<(), AppError
         .join(context.id.to_string());
     {
         let mut state = context.inner.lock()?;
-        context.cancel.check()?;
+        context.signals.check()?;
         fs::rename(&directory, &retired).map_err(io_error)?;
         state
             .slots
@@ -391,7 +390,7 @@ pub(super) fn finish(context: &TaskContext, package: &Package, result: Result<()
             return;
         }
         if let Err(error) = result {
-            let cancelled = context.cancel.requested.load(Ordering::Acquire)
+            let cancelled = context.signals.is_cancelled()
                 && error.kind == ai_ex_domain::ErrorKind::InvalidTransition;
             operation.snapshot.phase = if cancelled {
                 OperationPhase::Cancelled
@@ -413,7 +412,7 @@ pub(super) fn finish(context: &TaskContext, package: &Package, result: Result<()
             } else {
                 Some(error.to_string())
             };
+            context.signals.finished.count_down();
         }
-        context.inner.changed.notify_waiters();
     }
 }

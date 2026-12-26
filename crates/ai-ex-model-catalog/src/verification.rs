@@ -1,3 +1,4 @@
+use std::fmt::Write as _;
 use std::fs::{self, File, Metadata};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -172,12 +173,11 @@ fn hash_file(file: &mut File, expected: u64) -> Result<String, ArtifactIssueKind
             actual: total,
         });
     }
-    Ok(context
-        .finish()
-        .as_ref()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect())
+    let mut hex = String::with_capacity(ring::digest::SHA256_OUTPUT_LEN * 2);
+    for byte in context.finish().as_ref() {
+        write!(hex, "{byte:02x}").expect("writing to a String cannot fail");
+    }
+    Ok(hex)
 }
 
 fn io_issue(operation: &str, error: io::Error) -> ArtifactIssueKind {

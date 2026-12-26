@@ -25,7 +25,7 @@ pub(crate) fn import(
         };
         files::verify_inventory(package.artifacts(), &source)?;
         for artifact in package.artifacts() {
-            context.cancel.check()?;
+            context.signals.check()?;
             let path = files::checked_path(&source, &artifact.path)?;
             let mut input = File::open(path).map_err(io_error)?;
             let metadata = input.metadata().map_err(io_error)?;
@@ -57,7 +57,7 @@ pub(crate) fn copy(
     let mut buffer = [0_u8; 65_536];
     let mut total = 0_u64;
     loop {
-        context.cancel.check()?;
+        context.signals.check()?;
         let count = input.read(&mut buffer).map_err(io_error)?;
         if count == 0 {
             break;

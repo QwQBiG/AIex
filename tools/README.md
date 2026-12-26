@@ -19,6 +19,10 @@ Build the service and helpers as described in the [source quick start](../README
 
 The first plan can compile the lightweight launcher. Target builds default to one job with incremental compilation off and reserve 30 GiB. This check covers the target volume during the managed build. Direct Cargo commands and initial launcher compilation fall outside that check. Core and native builds share a target directory. The desktop uses a separate one.
 
+Development and test builds keep limited debug information for the active workspace and omit it for dependencies. For example, when building the standalone desktop, the core crates are dependencies. To debug a dependency, add a temporary override such as `cargo --config 'profile.dev.package.tokio.debug=1' build -p ai-ex-service`. A change to debug settings can rebuild the affected packages.
+
+The Rust workflow runs on pull requests, pushes to `main` and manual dispatch. For a branch without a pull request, select **Rust quality gates → Run workflow** in Actions. A newer run for the same event and ref cancels an older run.
+
 For a read-only inventory use `.\target\devtools\ai-ex-dev.exe cache-inventory --project .` after building the launcher. Review the paths and stop builds before considering cleanup. Cache dependencies before using `--offline`. Set `CARGO_NET_OFFLINE=true` for the launcher itself when offline.
 
 ### Package and verify
@@ -54,6 +58,8 @@ cargo desktop --preview
 - `cargo desktop` 构建并运行当前 debug 桌面，支持 `--preview` 和 `--developer`。启动本地服务前请先按[首页说明](../README.zh-CN.md#从源码运行)构建服务。
 - `--offline` 作用于目标任务。要让工具自身也离线启动，请先缓存依赖并设置 `$env:CARGO_NET_OFFLINE = 'true'`。
 - 默认单作业，关闭增量缓存。可用 `--jobs`、`--release` 和 `--keep-incremental` 调整。核心和原生任务共享根 `target/`，桌面使用独立目录。同一个目标目录通过文件锁互斥。
+- 开发和测试构建为当前工作区保留精简调试信息，依赖默认不生成调试信息。独立构建桌面时，核心包也属于依赖。调试单个依赖可临时执行 `cargo --config 'profile.dev.package.tokio.debug=1' build -p ai-ex-service`。切换设置可能触发相关包重新编译。
+- Rust 检查在 PR、推送到 `main` 和手动触发时运行。未创建 PR 的分支可以在 Actions 的 **Rust quality gates → Run workflow** 手动运行。同一事件与分支或 PR 的新任务会取消上一轮检查。
 
 轻量工具启动后检查目标盘可用空间，默认保留 30 GiB。运行中定期复查，空间不足时停止该次构建进程树。这个保护不覆盖 Cargo 编译启动器自身、直接运行 Cargo 或其他卷上的临时文件。
 

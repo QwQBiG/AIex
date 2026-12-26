@@ -159,6 +159,53 @@ async fn digest_failure_preserves_previous_revision_and_never_marks_ready() {
 }
 
 #[tokio::test]
+async fn completion_waiters_ignore_other_packages_and_intermediate_updates() {
+    use std::pin::pin;
+    use std::task::{Context, Wake, Waker};
+
+    #[derive(Default)]
+    struct Counter(AtomicUsize);
+    impl Wake for Counter {
+        fn wake(self: Arc<Self>) {
+            self.0.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    let fixture = Fixture::new();
+    let server = serve(b"native model fixture", true).await;
+    let manager = ModelManager::open_validated(&fixture.store(), with_url(&server.url))
+        .await
+        .unwrap();
+    let id = manager.start_download("bge-small-zh-v1.5").await.unwrap();
+    server.started.await.unwrap();
+    let counter = Arc::new(Counter::default());
+    let waker = Waker::from(counter.clone());
+    let mut wait = pin!(manager.wait(id));
+    assert!(
+        wait.as_mut()
+            .poll(&mut Context::from_waker(&waker))
+            .is_pending()
+    );
+
+    let runtime = manager.start_download("native-cpu").await.unwrap();
+    completed(&manager, runtime).await;
+    assert_eq!(counter.0.load(Ordering::Relaxed), 0);
+
+    assert!(manager.cancel(id).unwrap());
+    assert_eq!(counter.0.load(Ordering::Relaxed), 0);
+    let result = tokio::time::timeout(Duration::from_secs(3), manager.wait(id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(result.phase, OperationPhase::Cancelled);
+    assert_eq!(counter.0.load(Ordering::Relaxed), 1);
+    assert_eq!(wait.await.unwrap().phase, OperationPhase::Cancelled);
+    let _ = server.release.send(());
+    server.task.await.unwrap();
+    manager.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn stalled_download_cancel_is_observable_and_not_replayed() {
     let fixture = Fixture::new();
     let server = serve(b"native model fixture", true).await;

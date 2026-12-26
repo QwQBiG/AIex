@@ -97,7 +97,7 @@ pub(crate) fn verify_files(
                 artifact.path
             )));
         }
-        if hash_reader(&mut file, artifact.bytes, check)? != artifact.sha256.to_ascii_lowercase() {
+        if !hash_reader(&mut file, artifact.bytes, check)?.eq_ignore_ascii_case(&artifact.sha256) {
             return Err(io_error(format!(
                 "artifact digest mismatch: {}",
                 artifact.path
@@ -140,7 +140,7 @@ pub(crate) fn verify_inventory(artifacts: &[Artifact], root: &Path) -> Result<()
 }
 
 pub(crate) fn hash_bytes(bytes: &[u8]) -> String {
-    hex(ring::digest::digest(&SHA256, bytes).as_ref())
+    bases::Base16Lower::encode(ring::digest::digest(&SHA256, bytes).as_ref())
 }
 
 pub(crate) fn hash_reader(
@@ -168,11 +168,7 @@ pub(crate) fn hash_reader(
     if total != expected {
         return Err(io_error("artifact is shorter than declared"));
     }
-    Ok(hex(context.finish().as_ref()))
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    Ok(bases::Base16Lower::encode(context.finish().as_ref()))
 }
 
 pub(crate) fn write_json(path: &Path, value: &impl serde::Serialize) -> Result<(), AppError> {

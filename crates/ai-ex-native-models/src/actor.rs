@@ -1,4 +1,3 @@
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use ai_ex_domain::AppError;
@@ -54,10 +53,9 @@ async fn run_loop(
                 worker.shutdown().await?;
                 return Ok(());
             };
-            if call.response.is_closed() || *call.cancelled.borrow() {
+            if call.response.is_closed() || !call.completion.record.try_start() {
                 continue;
             }
-            call.active.store(true, Ordering::SeqCst);
             let mut sent = false;
             let deadline = tokio::time::Instant::now() + timeout;
             let outcome = {
@@ -69,7 +67,7 @@ async fn run_loop(
                 tokio::select! {
                     biased;
                     _ = stopped(stop) => Outcome::Stopped,
-                    _ = crate::pool::requests::requested(&mut call.cancelled) => Outcome::Abandoned,
+                    _ = call.completion.record.cancelled() => Outcome::Abandoned,
                     _ = call.response.closed() => Outcome::Abandoned,
                     result = tokio::time::timeout_at(deadline, inference) => Outcome::Result(result),
                 }
@@ -80,7 +78,7 @@ async fn run_loop(
                         output,
                         files: call.files,
                     }));
-                    drop(call._completion);
+                    drop(call.completion);
                     if worker.process_id().is_none() {
                         break true;
                     }
@@ -97,7 +95,7 @@ async fn run_loop(
                     // The acknowledgement follows actual cancellation/reaping,
                     // while re-warmup may continue independently for the next turn.
                     drop(call.files);
-                    drop(call._completion);
+                    drop(call.completion);
                     if matches!(cancelled, Outcome::Result(Err(_))) {
                         let _delivery = call
                             .response

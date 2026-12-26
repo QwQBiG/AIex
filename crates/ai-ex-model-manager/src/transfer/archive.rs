@@ -26,12 +26,13 @@ pub(super) fn extract(
     if archive.len() > package.artifacts().len() + 10_000 {
         return Err(io_error("ZIP contains too many entries"));
     }
+    let declared = crate::catalog::artifact_index(package.artifacts());
     let mut seen = HashSet::new();
     for index in 0..archive.len() {
-        context.cancel.check()?;
+        context.signals.check()?;
         let mut entry = archive.by_index(index).map_err(io_error)?;
-        let name = entry.name().to_owned();
-        let relative = name.strip_suffix('/').unwrap_or(&name);
+        let name = entry.name();
+        let relative = name.strip_suffix('/').unwrap_or(name);
         validate_relative_path(relative)?;
         if !seen.insert(relative.to_uppercase()) {
             return Err(io_error("ZIP has duplicate or case-colliding paths"));
@@ -41,20 +42,19 @@ pub(super) fn extract(
             return Err(io_error("ZIP links and special files are not permitted"));
         }
         if entry.is_dir() {
-            if !package
-                .artifacts()
-                .iter()
-                .any(|artifact| artifact.path.starts_with(&format!("{relative}/")))
+            let prefix = format!("{relative}/");
+            if declared
+                .range(prefix.as_str()..)
+                .next()
+                .is_none_or(|(path, _)| !path.starts_with(&prefix))
             {
                 return Err(io_error("ZIP contains an undeclared directory"));
             }
             files::create_directory(data, relative)?;
             continue;
         }
-        let artifact = package
-            .artifacts()
-            .iter()
-            .find(|artifact| artifact.path == relative)
+        let artifact = declared
+            .get(relative)
             .ok_or_else(|| io_error("ZIP contains an undeclared file"))?;
         if entry.size() != artifact.bytes {
             return Err(io_error("ZIP entry size differs from the catalog"));

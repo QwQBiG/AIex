@@ -76,8 +76,13 @@ impl ModelManager {
         let packages: BTreeMap<_, _> = catalog
             .runtimes
             .into_iter()
-            .map(Package::Runtime)
-            .chain(catalog.models.into_iter().map(Package::Model))
+            .map(|runtime| Package::Runtime(Arc::new(runtime)))
+            .chain(
+                catalog
+                    .models
+                    .into_iter()
+                    .map(|model| Package::Model(Arc::new(model))),
+            )
             .map(|package| (package.id().to_owned(), package))
             .collect();
         let state = State {
@@ -92,7 +97,6 @@ impl ModelManager {
                 root,
                 packages,
                 state: Mutex::new(state),
-                changed: Notify::new(),
                 lock_file: Mutex::new(Some(lock)),
                 closed: AtomicBool::new(false),
                 close_gate: tokio::sync::Mutex::new(()),
@@ -100,14 +104,7 @@ impl ModelManager {
         };
         // Runtime requirements are reconciled before model readiness is exposed.
         for kind in [PackageKind::Runtime, PackageKind::Model] {
-            let packages: Vec<_> = manager
-                .inner
-                .packages
-                .values()
-                .filter(|p| p.kind() == kind)
-                .cloned()
-                .collect();
-            for package in packages {
+            for package in manager.inner.packages.values().filter(|p| p.kind() == kind) {
                 check()?;
                 let directory = package.directory(&manager.inner.root);
                 if !directory.try_exists().map_err(io_error)? {
@@ -169,22 +166,25 @@ impl ModelManager {
             return Ok(false);
         }
         operation.snapshot.phase = OperationPhase::Cancelling;
-        operation.cancel.request();
-        self.inner.changed.notify_waiters();
+        operation.signals.cancelled.count_down();
         Ok(true)
     }
 
     pub async fn wait(&self, id: Uuid) -> Result<OperationSnapshot, AppError> {
-        loop {
-            let notified = self.inner.changed.notified();
-            tokio::pin!(notified);
-            notified.as_mut().enable();
-            let operation = self.operation(id)?;
-            if operation.phase.is_terminal() {
-                return Ok(operation);
+        // Progress remains queryable without waking completion waiters on every chunk.
+        let signals = {
+            let state = self.inner.lock()?;
+            let operation = state
+                .operations
+                .get(&id)
+                .ok_or_else(|| AppError::invalid_transition("unknown model operation"))?;
+            if operation.snapshot.phase.is_terminal() {
+                return Ok(operation.snapshot.clone());
             }
-            notified.await;
-        }
+            operation.signals.clone()
+        };
+        signals.finished.wait().await;
+        self.operation(id)
     }
 
     pub fn acquire(&self, id: &str) -> Result<PackageLease, AppError> {
@@ -230,7 +230,7 @@ impl ModelManager {
                 .values()
                 .filter_map(|p| {
                     if let Package::Model(model) = p {
-                        Some(model.clone())
+                        Some(model.as_ref().clone())
                     } else {
                         None
                     }
@@ -242,7 +242,7 @@ impl ModelManager {
                 .values()
                 .filter_map(|p| {
                     if let Package::Runtime(runtime) = p {
-                        Some(runtime.clone())
+                        Some(runtime.as_ref().clone())
                     } else {
                         None
                     }
@@ -387,7 +387,7 @@ impl Drop for PackageLease {
 impl TaskContext {
     pub(crate) fn progress(&self, bytes: u64) -> Result<(), AppError> {
         let mut state = self.inner.lock()?;
-        self.cancel.check()?;
+        self.signals.check()?;
         let operation = state
             .operations
             .get_mut(&self.id)
@@ -397,20 +397,18 @@ impl TaskContext {
             .completed_bytes
             .saturating_add(bytes)
             .min(operation.snapshot.total_bytes);
-        self.inner.changed.notify_waiters();
         Ok(())
     }
 
     pub(crate) fn phase(&self, phase: OperationPhase) -> Result<(), AppError> {
         let mut state = self.inner.lock()?;
-        self.cancel.check()?;
+        self.signals.check()?;
         state
             .operations
             .get_mut(&self.id)
             .expect("active operation exists")
             .snapshot
             .phase = phase;
-        self.inner.changed.notify_waiters();
         Ok(())
     }
 }

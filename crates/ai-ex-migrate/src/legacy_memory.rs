@@ -179,11 +179,9 @@ fn validate_backup(content: &[u8]) -> Result<Backup, AppError> {
     let mut canonical = String::new();
     canonical_json(&backup.memories, &mut canonical, 0)?;
     let hash = digest(&SHA256, canonical.as_bytes());
-    let expected = hash
-        .as_ref()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<String>();
+    let mut encoded = [0; ring::digest::SHA256_OUTPUT_LEN * 2];
+    let expected: &str = bases::Base16Lower::encode_into(hash.as_ref(), &mut encoded)
+        .expect("buffer fits the SHA256 digest");
     if expected != backup.backup_integrity_hash {
         return Err(AppError::configuration(
             "memory backup integrity check failed",

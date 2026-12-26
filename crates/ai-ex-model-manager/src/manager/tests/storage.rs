@@ -4,11 +4,45 @@ fn zip(path: &Path, entries: &[(&str, &[u8])]) {
     let file = File::create(path).unwrap();
     let mut zip = zip::ZipWriter::new(file);
     for (name, data) in entries {
+        if name.ends_with('/') {
+            zip.add_directory(*name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            continue;
+        }
         zip.start_file(*name, zip::write::SimpleFileOptions::default())
             .unwrap();
         zip.write_all(data).unwrap();
     }
     zip.finish().unwrap();
+}
+
+#[tokio::test]
+async fn zip_directory_requires_a_complete_component_in_a_declared_path() {
+    let fixture = Fixture::new();
+    let manager = ModelManager::open(fixture.store(), catalog())
+        .await
+        .unwrap();
+    for (index, directory) in ["bg/", "BGE/", "bge/"].into_iter().enumerate() {
+        let archive = fixture.0.join(format!("runtime-{index}.zip"));
+        zip(
+            &archive,
+            &[
+                (directory, b""),
+                ("bge/ort.dll", b"not a DLL"),
+                ("bge/worker.exe", b"not an executable"),
+                ("LICENSE.txt", b"synthetic fixture only"),
+            ],
+        );
+        let id = manager.start_import("native-cpu", archive).await.unwrap();
+        if directory == "bge/" {
+            completed(&manager, id).await;
+        } else {
+            let result = manager.wait(id).await.unwrap();
+            assert_eq!(result.phase, OperationPhase::Failed);
+            assert!(result.error.unwrap().contains("undeclared directory"));
+        }
+    }
+    manager.shutdown().await.unwrap();
 }
 
 #[tokio::test]
@@ -300,7 +334,7 @@ async fn simulated_storage_full_write_fails_operation_without_ready_state() {
         .unwrap();
     let package = manager.inner.packages["bge-small-zh-v1.5"].clone();
     let id = Uuid::new_v4();
-    let cancel = Arc::new(Cancellation::default());
+    let signals = Arc::new(OperationSignals::new());
     {
         let mut state = manager.inner.lock().unwrap();
         state.slots.get_mut(package.id()).unwrap().busy = Some(id);
@@ -315,7 +349,7 @@ async fn simulated_storage_full_write_fails_operation_without_ready_state() {
                     total_bytes: 20,
                     error: None,
                 },
-                cancel: cancel.clone(),
+                signals: signals.clone(),
                 task: None,
             },
         );
@@ -323,7 +357,7 @@ async fn simulated_storage_full_write_fails_operation_without_ready_state() {
     let context = TaskContext {
         inner: manager.inner.clone(),
         id,
-        cancel,
+        signals,
     };
     let result = crate::transfer::copy_for_test(
         &context,

@@ -2,7 +2,6 @@
 mod container;
 mod verify;
 
-use ring::digest::{SHA256, digest};
 use serde_json::Value;
 use std::env;
 use std::fs::{self, OpenOptions};
@@ -71,12 +70,8 @@ fn append(variable: &str, line: &str) {
 }
 
 fn hash(path: &Path) -> String {
-    use std::fmt::Write;
-    let mut hex = String::with_capacity(64);
-    for byte in digest(&SHA256, &fs::read(path).unwrap()).as_ref() {
-        write!(hex, "{byte:02x}").unwrap();
-    }
-    hex
+    let mut file = fs::File::open(path).unwrap();
+    xtask::hash_reader(&mut file).unwrap().1
 }
 
 fn extract(archive: &Path, root: &Path) {

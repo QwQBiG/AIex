@@ -13,11 +13,17 @@ Start with the [crate map](PROJECT_LAYOUT.md). The desktop owns drafts, visual s
 
 Keep [synthetic replay](TEMPLATE_GAME.md) separate from [Windows input](NATIVE_DESKTOP.md). The service enforces permissions and owns the audit trail. For a new adapter, start at the core port and run `cargo xtask architecture`. See [contributing](../CONTRIBUTING.md) for workspace checks.
 
+### Cancellation and completion
+
+Model preparation and worker requests each have separate Asyncband latches for cancellation and completion. Progress is available by querying the operation. Only a terminal state wakes its completion waiters. A queued request can be skipped immediately. Once a worker takes it, cancellation waits for cleanup. The pool keeps its own shutdown channel because dropping the sender must also stop the worker.
+
 ## 简体中文
 
 [English](ARCHITECTURE.md) · [中文索引](README.zh-CN.md)
 
 ## 当前架构与扩展边界
+
+模型准备和工作进程请求分别使用 Asyncband 的一次性信号区分取消与完成。准备进度按操作查询，只有进入终态才唤醒对应的完成等待者。排队请求可以直接取消，已由工作进程接手的请求需要等清理完成才确认取消。进程池保留独立的停止通道，以便发送端消失时也能停机。
 
 本文描述 0.10.0-alpha.1 的数字伙伴架构，保留人物、合成回放和原生模型准备，加入 Windows 原生窗口操作、来源记忆迁移和陪伴设置。交付范围和验证见[版本说明](releases/0.10.0-alpha.1.md#简体中文)；迁移基线见[0.8 版本说明](releases/0.8.0-alpha.1.md#简体中文)。源码和资源归属见[项目目录](PROJECT_LAYOUT.md#简体中文)，未来设计见[演进路线](DIGITAL_HUMAN_ROADMAP.md#简体中文)，操作入口见[整体验收流程](MANUAL_TEST_PLAN.md#简体中文)。
 

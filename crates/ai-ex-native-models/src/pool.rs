@@ -55,7 +55,7 @@ struct Inner {
     entries: Mutex<HashMap<String, Arc<Entry>>>,
 }
 struct Entry {
-    requests: Arc<Mutex<HashMap<uuid::Uuid, requests::RequestRecord>>>,
+    requests: requests::Registry,
     root: Arc<PrivateDirectory>,
     sender: mpsc::Sender<Call>,
     stop: watch::Sender<bool>,
@@ -66,9 +66,7 @@ pub(crate) struct Call {
     pub request: InferenceRequest,
     pub files: RequestFiles,
     pub response: oneshot::Sender<Result<CompletedCall, AppError>>,
-    pub cancelled: watch::Receiver<bool>,
-    pub active: Arc<AtomicBool>,
-    pub _completion: requests::RequestDone,
+    pub completion: requests::RequestDone,
 }
 pub(crate) struct CompletedCall {
     pub output: InferenceOutput,
@@ -211,24 +209,22 @@ impl NativeWorkerPool {
             ));
         }
         let (response, receive) = oneshot::channel();
-        let (cancelled, active, completion) = requests::register(&entry, request.identity)?;
-        let mut observe = cancelled.clone();
+        let completion = requests::register(&entry.requests, request.identity)?;
+        let observe = completion.record.clone();
         let call = Call {
             request,
             files,
             response,
-            cancelled,
-            active,
-            _completion: completion,
+            completion,
         };
         tokio::select! {
             biased;
-            _ = requests::requested(&mut observe) => return Err(AppError::unavailable("native request cancelled")),
+            _ = observe.cancelled() => return Err(AppError::unavailable("native request cancelled")),
             sent = entry.sender.send(call) => sent.map_err(|_| AppError::unavailable("native worker has stopped"))?,
         }
         tokio::select! {
             biased;
-            _ = requests::requested(&mut observe) => Err(AppError::unavailable("native request cancelled")),
+            _ = observe.cancelled() => Err(AppError::unavailable("native request cancelled")),
             result = receive => result.map_err(|_| AppError::unavailable("native request ended without a result"))?,
         }
     }

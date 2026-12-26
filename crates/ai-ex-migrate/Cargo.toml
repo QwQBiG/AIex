@@ -10,6 +10,7 @@ ai-ex-config = { path = "../ai-ex-config" }
 ai-ex-domain = { path = "../ai-ex-domain" }
 ai-ex-memory = { path = "../ai-ex-memory" }
 ai-ex-platform-windows = { path = "../ai-ex-platform-windows" }
+bases.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }

@@ -7,7 +7,7 @@ use ring::digest::{Context, SHA256};
 use tokio::io::AsyncWriteExt;
 
 use crate::files::{self, io_error};
-use crate::manager::{Cancellation, Package, TaskContext};
+use crate::manager::{OperationSignals, Package, TaskContext};
 use crate::{DownloadLocation, PackageSource};
 
 mod archive;
@@ -34,12 +34,11 @@ pub(crate) async fn download(
         .map_err(network_error)?;
     match package.source() {
         PackageSource::Files { files: sources } => {
+            let index = crate::catalog::artifact_index(package.artifacts());
             for source in sources {
-                context.cancel.check()?;
-                let artifact = package
-                    .artifacts()
-                    .iter()
-                    .find(|file| file.path == source.path)
+                context.signals.check()?;
+                let artifact = index
+                    .get(source.path.as_str())
                     .expect("catalog source is validated");
                 match &source.location {
                     DownloadLocation::Inline { content } => {
@@ -101,7 +100,7 @@ async fn download_file(
     expected: u64,
     digest: &str,
 ) -> Result<(), AppError> {
-    let response = response(&context.cancel, client, source).await?;
+    let response = response(&context.signals, client, source).await?;
     if !response.status().is_success() {
         return Err(AppError::connectivity(format!(
             "download HTTP {}",
@@ -121,9 +120,11 @@ async fn download_file(
     let started = Instant::now();
     let mut bytes = 0_u64;
     let mut hash = Context::new(&SHA256);
+    let cancelled = context.signals.cancelled();
+    tokio::pin!(cancelled);
     loop {
         let chunk = tokio::select! {
-            _ = context.cancel.cancelled() => return context.cancel.check(),
+            _ = &mut cancelled => return context.signals.check(),
             result = tokio::time::timeout(Duration::from_secs(30), stream.next()) => result
                 .map_err(|_| AppError::connectivity("model download stalled"))?,
         };
@@ -142,15 +143,15 @@ async fn download_file(
         context.progress(chunk.len() as u64)?;
         let target = Duration::from_secs_f64(bytes as f64 / (16.0 * 1024.0 * 1024.0));
         if let Some(delay) = target.checked_sub(started.elapsed()) {
-            tokio::select! { _ = context.cancel.cancelled() => return context.cancel.check(), _ = tokio::time::sleep(delay) => {} }
+            tokio::select! {
+                _ = &mut cancelled => return context.signals.check(),
+                _ = tokio::time::sleep(delay) => {}
+            }
         }
     }
-    let actual: String = hash
-        .finish()
-        .as_ref()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let mut encoded = [0; ring::digest::SHA256_OUTPUT_LEN * 2];
+    let actual = bases::Base16Lower::encode_into(hash.finish().as_ref(), &mut encoded)
+        .expect("buffer fits the SHA256 digest");
     if bytes != expected || !actual.eq_ignore_ascii_case(digest) {
         return Err(io_error("download size or SHA256 mismatch"));
     }
@@ -158,7 +159,7 @@ async fn download_file(
 }
 
 async fn response(
-    cancel: &Cancellation,
+    signals: &OperationSignals,
     client: &reqwest::Client,
     source: &str,
 ) -> Result<reqwest::Response, AppError> {
@@ -166,7 +167,7 @@ async fn response(
         reqwest::Url::parse(source).map_err(|_| AppError::configuration("invalid source URL"))?;
     for _redirect in 0..=5 {
         let response = tokio::select! {
-            _ = cancel.cancelled() => return Err(AppError::invalid_transition("model preparation cancelled")),
+            _ = signals.cancelled() => return Err(AppError::invalid_transition("model preparation cancelled")),
             result = tokio::time::timeout(Duration::from_secs(30), client.get(url.clone()).send()) => result
                 .map_err(|_| AppError::connectivity("model download connection timed out"))?.map_err(network_error)?,
         };

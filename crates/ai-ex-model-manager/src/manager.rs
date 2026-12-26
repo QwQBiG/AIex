@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex};
 
 use ai_ex_domain::AppError;
 use ai_ex_model_catalog::{Artifact, ModelBackend, ModelCapability, RuntimeRequirement};
+use asyncband::latch::Latch;
 use serde::{Deserialize, Serialize};
-use tokio::sync::Notify;
 use uuid::Uuid;
 
 use crate::{DistributionCatalog, ModelPackage, PackageSource, RuntimeManifest, RuntimePackage};
@@ -94,7 +94,6 @@ struct Inner {
     root: PathBuf,
     packages: BTreeMap<String, Package>,
     state: Mutex<State>,
-    changed: Notify,
     lock_file: Mutex<Option<File>>,
     closed: AtomicBool,
     close_gate: tokio::sync::Mutex<()>,
@@ -116,36 +115,37 @@ struct Slot {
 
 struct Operation {
     snapshot: OperationSnapshot,
-    cancel: Arc<Cancellation>,
+    signals: Arc<OperationSignals>,
     task: Option<tokio::task::JoinHandle<()>>,
 }
 
-#[derive(Default)]
-pub(crate) struct Cancellation {
-    requested: AtomicBool,
-    wake: Notify,
+pub(crate) struct OperationSignals {
+    cancelled: Latch,
+    finished: Latch,
 }
 
-impl Cancellation {
+impl OperationSignals {
+    pub(crate) fn new() -> Self {
+        Self {
+            cancelled: Latch::new(1),
+            finished: Latch::new(1),
+        }
+    }
+
+    fn is_cancelled(&self) -> bool {
+        self.cancelled.try_wait().is_ok()
+    }
+
     pub(crate) fn check(&self) -> Result<(), AppError> {
-        if self.requested.load(Ordering::Acquire) {
+        if self.is_cancelled() {
             Err(AppError::invalid_transition("model preparation cancelled"))
         } else {
             Ok(())
         }
     }
+
     pub(crate) async fn cancelled(&self) {
-        loop {
-            let notified = self.wake.notified();
-            if self.requested.load(Ordering::Acquire) {
-                return;
-            }
-            notified.await;
-        }
-    }
-    fn request(&self) {
-        self.requested.store(true, Ordering::Release);
-        self.wake.notify_one();
+        self.cancelled.wait().await;
     }
 }
 
@@ -163,8 +163,8 @@ enum InstalledManifest {
 
 #[derive(Clone)]
 pub(crate) enum Package {
-    Model(ModelPackage),
-    Runtime(RuntimePackage),
+    Model(Arc<ModelPackage>),
+    Runtime(Arc<RuntimePackage>),
 }
 
 impl Package {
@@ -228,7 +228,7 @@ impl Package {
 pub(crate) struct TaskContext {
     inner: Arc<Inner>,
     id: Uuid,
-    pub(crate) cancel: Arc<Cancellation>,
+    pub(crate) signals: Arc<OperationSignals>,
 }
 
 #[cfg(test)]

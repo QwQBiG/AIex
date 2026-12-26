@@ -8,6 +8,8 @@ license.workspace = true
 [dependencies]
 ai-ex-domain = { path = "../ai-ex-domain" }
 ai-ex-model-catalog = { path = "../ai-ex-model-catalog" }
+asyncband = { workspace = true, features = ["latch"] }
+bases.workspace = true
 futures-util.workspace = true
 reqwest = { workspace = true, features = ["http2"] }
 ring = "0.17.14"
