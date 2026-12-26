@@ -275,6 +275,15 @@ async fn imported_model_waits_for_runtime_and_leases_protect_both() {
 }
 
 #[test]
+fn floating_download_segments_are_matched_exactly_without_regard_to_case() {
+    for name in ["Latest", "mAIN", "MASTER", "hEaD"] {
+        let url = format!("https://example.invalid/model/{name}/weights.bin");
+        assert!(crate::catalog::validate_url(&url).is_err());
+    }
+    crate::catalog::validate_url("https://example.invalid/model/maintained/head.bin").unwrap();
+}
+
+#[test]
 fn rejects_floating_inputs_unsafe_ids_and_incompatible_runtime() {
     let mut value = catalog();
     value.validate().unwrap();

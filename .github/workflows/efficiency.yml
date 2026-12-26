@@ -47,6 +47,15 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
+      - name: Read the validator before URL comparison changes
+        uses: actions/checkout@v4
+        with:
+          ref: 1dce3e23b3f5b742c4df651da69b3bd71a636b76
+          path: target/bench-ordered
+          sparse-checkout: /crates/ai-ex-model-manager/src/catalog.rs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - run: rustup toolchain install 1.96.0 --profile minimal
       - run: rustc +1.96.0 -Vv
       - name: Build one benchmark binary

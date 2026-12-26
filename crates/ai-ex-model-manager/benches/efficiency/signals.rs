@@ -1,4 +1,4 @@
-//! Single-threaded signal costs, excluding scheduling, registry lookups and worker I/O.
+//! Single-threaded signal costs, excluding registry lookups and worker I/O.
 
 use std::hint::black_box;
 use std::pin::pin;
@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::task::{Context, Waker};
 
 use asyncband::latch::Latch;
-use tokio::sync::watch;
+use tokio::sync::{oneshot, watch};
 
 pub(super) fn run() {
     super::compare(
@@ -23,6 +23,53 @@ pub(super) fn run() {
             ],
         );
     }
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    super::compare(
+        "signal_two_tasks",
+        &mut [
+            ("watch", &mut || runtime.block_on(scheduled_watch())),
+            ("latch", &mut || runtime.block_on(scheduled_latch())),
+        ],
+    );
+}
+
+fn spawn_waiter(
+    wait: impl Future<Output = ()> + Send + 'static,
+) -> (oneshot::Receiver<()>, tokio::task::JoinHandle<()>) {
+    let (ready, started) = oneshot::channel();
+    let task = tokio::spawn(async move {
+        // On this single thread the sender can only resume after wait is polled.
+        ready.send(()).unwrap();
+        wait.await;
+    });
+    (started, task)
+}
+
+async fn scheduled_watch() {
+    let (sender, mut first) = watch::channel(false);
+    let mut second = first.clone();
+    let (a, one) = spawn_waiter(async move { first.changed().await.unwrap() });
+    let (b, two) = spawn_waiter(async move { second.changed().await.unwrap() });
+    a.await.unwrap();
+    b.await.unwrap();
+    assert!(!sender.send_replace(true));
+    one.await.unwrap();
+    two.await.unwrap();
+}
+
+async fn scheduled_latch() {
+    let signal = Arc::new(Latch::new(1));
+    let first = signal.clone();
+    let second = signal.clone();
+    let (a, one) = spawn_waiter(async move { first.wait().await });
+    let (b, two) = spawn_waiter(async move { second.wait().await });
+    a.await.unwrap();
+    b.await.unwrap();
+    signal.count_down();
+    one.await.unwrap();
+    two.await.unwrap();
 }
 
 fn listeners(

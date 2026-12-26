@@ -18,6 +18,14 @@ mod indexed {
     ));
 }
 
+#[cfg(perf_history)]
+mod ordered {
+    include!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../target/bench-ordered/crates/ai-ex-model-manager/src/catalog.rs"
+    ));
+}
+
 pub(super) fn run() {
     let input = std::fs::read(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -41,11 +49,13 @@ fn measure(name: &str, catalog: &DistributionCatalog) {
         let bytes = serde_json::to_vec(catalog).unwrap();
         let old: before::DistributionCatalog = serde_json::from_slice(&bytes).unwrap();
         let previous: indexed::DistributionCatalog = serde_json::from_slice(&bytes).unwrap();
+        let aligned: ordered::DistributionCatalog = serde_json::from_slice(&bytes).unwrap();
         super::compare(
             name,
             &mut [
                 ("before", &mut || black_box(&old).validate().unwrap()),
                 ("indexed", &mut || black_box(&previous).validate().unwrap()),
+                ("ordered", &mut || black_box(&aligned).validate().unwrap()),
                 ("current", &mut current),
             ],
         );

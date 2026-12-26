@@ -285,10 +285,9 @@ pub(crate) fn validate_url(value: &str) -> Result<(), AppError> {
         || url.query().is_some()
         || url.fragment().is_some()
         || url.path().split('/').any(|segment| {
-            matches!(
-                segment.to_ascii_lowercase().as_str(),
-                "latest" | "main" | "master" | "head"
-            )
+            ["latest", "main", "master", "head"]
+                .iter()
+                .any(|name| segment.eq_ignore_ascii_case(name))
         })
     {
         return Err(invalid(
